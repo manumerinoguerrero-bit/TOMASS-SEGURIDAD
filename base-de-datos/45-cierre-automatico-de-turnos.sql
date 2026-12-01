@@ -2,7 +2,7 @@
 -- Tomass Seguridad — 45 · Los turnos se cierran solos cuando el guardia
 --                          se va sin apretar "Terminar turno"
 -- ============================================================================
--- ⏳ PENDIENTE: no aplicar en el servidor hasta que Manuel lo apruebe.
+-- ✅ APLICADO EN EL SERVIDOR el 2026-12-01 (aprobado por Manuel, ejecutado en el Editor SQL).
 --
 -- PROBLEMA (reportado por Manuel el 2026-12-01)
 --   Los guardias terminan su turno real pero no aprietan "Terminar turno".
