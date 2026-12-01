@@ -484,8 +484,9 @@ async function renderMapa() {
     for (const g of guardias) {
       if (g.ultima_lat == null || g.ultima_lng == null) continue;
       const latlng = [parseFloat(g.ultima_lat), parseFloat(g.ultima_lng)];
+      const est = estadoSenal(g);
       const icono = L.divIcon({
-        className: 'marker-guardia',
+        className: `marker-guardia senal-${est.clase}`,
         html: '<div class="pulso"></div><div class="pin"></div>',
         iconSize: [24, 24],
         iconAnchor: [12, 12],
@@ -495,7 +496,7 @@ async function renderMapa() {
         <strong>${escapar(g.guardia_nombre)}</strong><br>
         ${escapar(g.condominio_nombre)}<br>
         ${g.punto_acceso ? escapar(g.punto_acceso) + '<br>' : ''}
-        Última señal: ${g.ultima_ubicacion_en ? haceCuanto(g.ultima_ubicacion_en) : 'sin señal'}
+        ${est.texto} · última señal ${g.ultima_ubicacion_en ? haceCuanto(g.ultima_ubicacion_en) : 'nunca'}
       `);
       estado.mapaMarkers.push(m);
       puntos.push(latlng);
@@ -511,12 +512,14 @@ async function renderMapa() {
       lista.innerHTML = '<div class="vacio">No hay guardias con turno abierto en este momento.</div>';
       return;
     }
-    lista.innerHTML = guardias.map((g) => `
-      <div class="card guardia-vivo">
+    lista.innerHTML = guardias.map((g) => {
+      const est = estadoSenal(g);
+      return `
+      <div class="card guardia-vivo senal-${est.clase}">
         <div class="card-head">
           <h3>${escapar(g.guardia_nombre)}</h3>
-          <span class="chip chip-${g.ultima_ubicacion_en ? 'ok' : 'warn'}">
-            ${g.ultima_ubicacion_en ? haceCuanto(g.ultima_ubicacion_en) : 'sin señal'}
+          <span class="chip chip-senal-${est.clase}" title="Última señal GPS: ${escapar(g.ultima_ubicacion_en ? haceCuanto(g.ultima_ubicacion_en) : 'nunca')}">
+            ${escapar(est.texto)}${g.ultima_ubicacion_en && est.clase !== 'vivo' ? ' · ' + haceCuanto(g.ultima_ubicacion_en) : ''}
           </span>
         </div>
         <div class="meta">
@@ -526,10 +529,27 @@ async function renderMapa() {
           ${g.guardia_telefono ? `<a href="tel:${escapar(String(g.guardia_telefono).replace(/[^0-9+]/g, ''))}" class="link-telefono">📞 ${escapar(g.guardia_telefono)}</a>` : ''}
         </div>
       </div>
-    `).join('');
+    `;
+    }).join('');
   } catch (e) {
     lista.innerHTML = `<div class="vacio error">Error: ${escapar(e.message || String(e))}</div>`;
   }
+}
+
+// Qué tan "en línea" está un guardia según su último GPS. Mismas reglas que
+// la app del administrador: <10 min en línea, 10-30 min demorado, más de
+// 30 min sin señal (probablemente ya se fue o se le apagó el teléfono).
+// Los turnos que quedan sin señal se cierran solos (migración 45).
+function estadoSenal(g) {
+  const minDesdeInicio = (Date.now() - new Date(g.inicio).getTime()) / 60000;
+  if (!g.ultima_ubicacion_en) {
+    if (minDesdeInicio < 5) return { clase: 'esperando', texto: 'Buscando GPS…' };
+    return { clase: 'frio', texto: 'Sin señal' };
+  }
+  const min = (Date.now() - new Date(g.ultima_ubicacion_en).getTime()) / 60000;
+  if (min < 10) return { clase: 'vivo', texto: 'En línea' };
+  if (min < 30) return { clase: 'demorado', texto: 'Señal demorada' };
+  return { clase: 'frio', texto: 'Sin señal' };
 }
 
 // ============================================================================
