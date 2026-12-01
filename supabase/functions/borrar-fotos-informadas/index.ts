@@ -43,6 +43,18 @@ const MAXIMO_POR_PEDIDO = 1000;
 /// Storage acepta listas largas, pero de a 100 archivos no se corta a la mitad.
 const TANDA_ARCHIVOS = 100;
 
+/// Los ids viajan dentro de la dirección web de la consulta (?id=in.(...)).
+/// Con cientos de ids esa dirección pasa de ~20.000 letras y el servidor la
+/// rechaza ("No se pudo armar la lista de fotos", 2026-12-01, PDF de 566
+/// encomiendas). De a 100 ids la dirección queda en unas 4.000 letras.
+const TANDA_IDS = 100;
+
+function enTandas<T>(lista: T[], tamano: number): T[][] {
+  const tandas: T[][] = [];
+  for (let i = 0; i < lista.length; i += tamano) tandas.push(lista.slice(i, i + tamano));
+  return tandas;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (peticion: Request) => {
@@ -89,18 +101,23 @@ Deno.serve(async (peticion: Request) => {
 
     // 4 · Se vuelven a leer las encomiendas desde la base. Solo quedan las
     //     ENTREGADAS, de MIS instalaciones, que todavía tienen foto.
-    const { data: filas, error: fallaLista } = await servidor
-      .from("paquetes")
-      .select("id, condominio_id, foto_url, foto_entrega_url")
-      .in("id", ids)
-      .eq("estado", "entregado")
-      .is("fotos_borradas_en", null);
-    if (fallaLista) {
-      registrar("borrar_informadas_no_pudo_listar", { detalle: fallaLista.message });
-      return error("No se pudo armar la lista de fotos.", 500);
+    //     Se piden de a TANDA_IDS para que la consulta no sea demasiado larga.
+    const filas: { id: string; condominio_id: string; foto_url: string | null; foto_entrega_url: string | null }[] = [];
+    for (const tanda of enTandas(ids, TANDA_IDS)) {
+      const { data, error: fallaLista } = await servidor
+        .from("paquetes")
+        .select("id, condominio_id, foto_url, foto_entrega_url")
+        .in("id", tanda)
+        .eq("estado", "entregado")
+        .is("fotos_borradas_en", null);
+      if (fallaLista) {
+        registrar("borrar_informadas_no_pudo_listar", { detalle: fallaLista.message });
+        return error("No se pudo armar la lista de fotos.", 500);
+      }
+      filas.push(...(data ?? []));
     }
 
-    const aBorrar = (filas ?? []).filter((f) => misInstalaciones.has(f.condominio_id));
+    const aBorrar = filas.filter((f) => misInstalaciones.has(f.condominio_id));
     if (aBorrar.length === 0) {
       return exito({
         paquetes: 0,
@@ -132,18 +149,21 @@ Deno.serve(async (peticion: Request) => {
     //     la columna es obligatoria: la marca fotos_borradas_en es la que
     //     avisa que el archivo ya no existe.
     const idsBorrados = aBorrar.map((f) => f.id as string);
-    const { error: fallaMarca } = await servidor
-      .from("paquetes")
-      .update({
-        foto_entrega_url: null,
-        fotos_borradas_en: new Date().toISOString(),
-      })
-      .in("id", idsBorrados);
-    if (fallaMarca) {
-      // Los archivos ya no están. Repetir el botón termina de marcar: borrar
-      // un archivo que ya no existe no da error.
-      registrar("borrar_informadas_no_pudo_marcar", { detalle: fallaMarca.message });
-      return error("Las fotos se borraron pero no se pudo anotar. Repetí el botón.", 500);
+    const ahora = new Date().toISOString();
+    for (const tanda of enTandas(idsBorrados, TANDA_IDS)) {
+      const { error: fallaMarca } = await servidor
+        .from("paquetes")
+        .update({
+          foto_entrega_url: null,
+          fotos_borradas_en: ahora,
+        })
+        .in("id", tanda);
+      if (fallaMarca) {
+        // Los archivos ya no están. Repetir el botón termina de marcar: borrar
+        // un archivo que ya no existe no da error.
+        registrar("borrar_informadas_no_pudo_marcar", { detalle: fallaMarca.message });
+        return error("Las fotos se borraron pero no se pudo anotar. Repetí el botón.", 500);
+      }
     }
 
     registrar("fotos_informadas_borradas", {
