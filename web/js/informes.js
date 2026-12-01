@@ -668,7 +668,7 @@ const InformeRecorridoTurno = {
               <td>${fmtFechaHora(t.inicio)}</td>
               <td>${escapar(t.guardia_nombre)}</td>
               <td>${escapar(t.garita)}</td>
-              <td>${escapar(t.minutos)} min</td>
+              <td>${escapar(t.minutos)} min${t.cierre_automatico ? `<br><span class="chip chip-senal-frio" title="El guardia no apretó Terminar turno">${escapar(rotuloCierreAutomatico(t.cierre_automatico))}</span>` : ''}</td>
               <td>${escapar(t.marcas_ronda)}</td>
               <td>${escapar(t.movimientos_acceso)}</td>
               <td><button class="btn-primario" data-turno="${escapar(t.id)}">PDF</button></td>
@@ -1138,4 +1138,13 @@ function iniciarInformes() {
     grid.classList.remove('oculto');
     document.getElementById('informePanelContenido').innerHTML = '';
   });
+}
+
+
+// Por qué el sistema cerró un turno que el guardia dejó abierto (migración 45).
+function rotuloCierreAutomatico(motivo) {
+  if (motivo === 'relevo') return 'Cerrado por el sistema: entró el relevo';
+  if (motivo === 'sin_senal') return 'Cerrado por el sistema: sin señal';
+  if (motivo === 'tiempo_maximo') return 'Cerrado por el sistema: más de 13 h';
+  return 'Cerrado por el sistema';
 }
