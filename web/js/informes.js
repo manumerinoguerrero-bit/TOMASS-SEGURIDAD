@@ -1146,5 +1146,6 @@ function rotuloCierreAutomatico(motivo) {
   if (motivo === 'relevo') return 'Cerrado por el sistema: entró el relevo';
   if (motivo === 'sin_senal') return 'Cerrado por el sistema: sin señal';
   if (motivo === 'tiempo_maximo') return 'Cerrado por el sistema: más de 13 h';
+  if (motivo === 'se_fue') return 'Cerrado por el sistema: se fue de la instalación';
   return 'Cerrado por el sistema';
 }
