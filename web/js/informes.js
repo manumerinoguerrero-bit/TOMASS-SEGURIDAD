@@ -1102,6 +1102,399 @@ const InformeComparativa = {
 };
 
 // --------------------------------------------------------------------------
+// INFORME 8: ENCOMIENDAS (RECIBIDAS, ENTREGADAS Y PENDIENTES) — PDF y EXCEL
+// --------------------------------------------------------------------------
+// Recibidas y entregadas: las del período elegido. Pendientes: las que siguen
+// en portería HOY, sin importar cuándo llegaron. Arriba de todo, un resumen
+// por instalación. Datos: api.informeEncomiendas (migración 49).
+// --------------------------------------------------------------------------
+
+// Hoy según el reloj del computador (no UTC: a las 22:00 en Chile en UTC ya es mañana).
+function hoyLocalIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Fecha y hora en formato 24 h ("05-12-2026 14:30"): más corto que "p. m."
+// y cabe en una sola línea de la tabla.
+function fmtFH24(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  const dos = (n) => String(n).padStart(2, '0');
+  return `${dos(d.getDate())}-${dos(d.getMonth() + 1)}-${d.getFullYear()} ${dos(d.getHours())}:${dos(d.getMinutes())}`;
+}
+
+const InformeEncomiendas = {
+  nombre: 'Informe de encomiendas',
+
+  async render() {
+    const cont = document.getElementById('informePanelContenido');
+    const opciones = instalacionesAccesibles().map((i) =>
+      `<option value="${escapar(i.id)}" ${i.id === estado.condominioFiltro ? 'selected' : ''}>${escapar(i.nombre)}</option>`
+    ).join('');
+    cont.innerHTML = `
+      <h2 style="margin-top:0">Informe de encomiendas</h2>
+      <p style="color:var(--texto-suave);font-size:13px;margin-top:0">
+        Encomiendas <strong>recibidas</strong> y <strong>entregadas</strong> en el
+        período, y las <strong>pendientes</strong> de retiro al día de hoy.
+        Empieza con un resumen por instalación.
+      </p>
+      <div class="informe-filtros">
+        <label>Instalación
+          <select id="encInstalacion">
+            <option value="" ${!estado.condominioFiltro ? 'selected' : ''}>Todas mis instalaciones</option>
+            ${opciones}
+          </select>
+        </label>
+        <label>Desde (fecha y hora)
+          <input type="datetime-local" id="encDesde" value="${primeroDelMes()}T00:00">
+        </label>
+        <label>Hasta (fecha y hora)
+          <input type="datetime-local" id="encHasta" value="${hoyLocalIso()}T23:59">
+        </label>
+      </div>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin-bottom:14px;font-size:13.5px">
+        <span style="color:var(--texto-suave);font-size:12px">Incluir:</span>
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="encRecibidas" checked> Recibidas</label>
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="encEntregadas" checked> Entregadas</label>
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="encPendientes" checked> Pendientes de retiro</label>
+      </div>
+      <div class="informe-botones">
+        <button class="btn-primario" id="encPdf">📄 Descargar PDF</button>
+        <button class="btn-primario" id="encExcel">📊 Descargar Excel</button>
+      </div>
+    `;
+    document.getElementById('encPdf').addEventListener('click', () =>
+      InformeEncomiendas.generar('pdf'));
+    document.getElementById('encExcel').addEventListener('click', () =>
+      InformeEncomiendas.generar('excel'));
+  },
+
+  /** Lee los filtros, trae los datos y los separa en las tres listas. */
+  async armarDatos() {
+    const desdeStr = document.getElementById('encDesde').value;
+    const hastaStr = document.getElementById('encHasta').value;
+    if (!desdeStr || !hastaStr) throw new Error('Elegí la fecha y hora de inicio y de término.');
+    if (desdeStr > hastaStr) throw new Error('"Desde" es posterior a "Hasta".');
+    const condominioId = document.getElementById('encInstalacion').value || null;
+    const secciones = {
+      recibidas: document.getElementById('encRecibidas').checked,
+      entregadas: document.getElementById('encEntregadas').checked,
+      pendientes: document.getElementById('encPendientes').checked,
+    };
+    if (!secciones.recibidas && !secciones.entregadas && !secciones.pendientes) {
+      throw new Error('Marcá al menos una: recibidas, entregadas o pendientes.');
+    }
+
+    // datetime-local viene en hora local ("2026-12-05T08:00"): se pasa a UTC.
+    // "Hasta" incluye el minuto completo (08:00 cubre hasta las 08:00:59).
+    const desde = new Date(desdeStr).toISOString();
+    const hasta = new Date(new Date(hastaStr).getTime() + 59999).toISOString();
+    const { filas, posibleIncompleto } = await api.informeEncomiendas({
+      condominioId, desde, hasta,
+    });
+    const tDesde = new Date(desde).getTime();
+    const tHasta = new Date(hasta).getTime();
+    const enRango = (iso) => {
+      if (!iso) return false;
+      const t = new Date(iso).getTime();
+      return t >= tDesde && t <= tHasta;
+    };
+    const porFecha = (campo, asc = true) => (a, b) =>
+      (asc ? 1 : -1) * (new Date(a[campo]) - new Date(b[campo]));
+
+    const recibidas = filas.filter((f) => enRango(f.recibido_en))
+      .sort(porFecha('recibido_en'));
+    const entregadas = filas.filter((f) => f.estado === 'entregado' && enRango(f.entregado_en))
+      .sort(porFecha('entregado_en'));
+    const pendientes = filas.filter((f) => f.estado === 'en_porteria')
+      .sort(porFecha('recibido_en'));
+
+    // Resumen por instalación (solo las que tienen algo que contar).
+    const porInst = new Map();
+    const fila = (nombre) => {
+      if (!porInst.has(nombre)) {
+        porInst.set(nombre, { instalacion: nombre, recibidas: 0, entregadas: 0, pendientes: 0, atrasadas: 0 });
+      }
+      return porInst.get(nombre);
+    };
+    recibidas.forEach((f) => { fila(f.condominio_nombre).recibidas++; });
+    entregadas.forEach((f) => { fila(f.condominio_nombre).entregadas++; });
+    pendientes.forEach((f) => {
+      const r = fila(f.condominio_nombre);
+      r.pendientes++;
+      if ((f.dias_en_porteria || 0) > 7) r.atrasadas++;
+    });
+    const resumen = [...porInst.values()]
+      .sort((a, b) => a.instalacion.localeCompare(b.instalacion, 'es'));
+    const total = resumen.reduce((t, r) => ({
+      instalacion: 'TOTAL',
+      recibidas: t.recibidas + r.recibidas,
+      entregadas: t.entregadas + r.entregadas,
+      pendientes: t.pendientes + r.pendientes,
+      atrasadas: t.atrasadas + r.atrasadas,
+    }), { instalacion: 'TOTAL', recibidas: 0, entregadas: 0, pendientes: 0, atrasadas: 0 });
+
+    const nombreInst = condominioId
+      ? (estado.instalaciones.find((i) => i.id === condominioId)?.nombre || 'Instalación')
+      : 'Todas mis instalaciones';
+
+    return {
+      desdeStr, hastaStr, desde, hasta, nombreInst, secciones,
+      recibidas, entregadas, pendientes, resumen, total, posibleIncompleto,
+    };
+  },
+
+  async generar(formato) {
+    const boton = document.getElementById(formato === 'pdf' ? 'encPdf' : 'encExcel');
+    const textoOriginal = boton.textContent;
+    boton.disabled = true; boton.textContent = 'Generando…';
+    try {
+      const d = await InformeEncomiendas.armarDatos();
+      const hay = (d.secciones.recibidas && d.recibidas.length) ||
+                  (d.secciones.entregadas && d.entregadas.length) ||
+                  (d.secciones.pendientes && d.pendientes.length);
+      if (!hay) throw new Error('No hay encomiendas para esos filtros.');
+
+      const stamp = (x) => x.replace('T', '_').replace(':', 'h');
+      const archivo = `encomiendas-${nombreArchivoSeguro(d.nombreInst)}-${stamp(d.desdeStr)}-al-${stamp(d.hastaStr)}`;
+      if (formato === 'pdf') {
+        await InformeEncomiendas.pdf(d, `${archivo}.pdf`);
+      } else {
+        await InformeEncomiendas.excel(d, `${archivo}.xlsx`);
+      }
+      if (d.posibleIncompleto) {
+        avisoEnPanel('Ojo: el período es largo y puede que falten entregas antiguas. ' +
+          'Para un informe completo hay que activar la actualización del servidor (migración 49).', 'err');
+      } else {
+        avisoEnPanel('Informe listo.', 'ok');
+      }
+    } catch (e) {
+      console.error(e);
+      avisoEnPanel(e.message || 'No se pudo generar.', 'err');
+    } finally {
+      boton.disabled = false; boton.textContent = textoOriginal;
+    }
+  },
+
+  async pdf(d, nombreArchivo) {
+    const { jsPDF } = window.jspdf;
+    await asegurarEscudo();
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const periodo = `Del ${fmtFH24(d.desde)} al ${fmtFH24(d.hasta)}`;
+    dibujarCabeceraPdf(doc, 'Informe de encomiendas', `${d.nombreInst} · ${periodo}`);
+
+    const estilos = { font: 'helvetica', fontSize: 8, cellPadding: 1.8, overflow: 'linebreak' };
+    const cabeza = { fillColor: COLOR_GRAFITO_RGB, textColor: 255, fontStyle: 'bold' };
+    const margen = { left: 14, right: 14, top: 20, bottom: 16 };
+
+    // --- Resumen por instalación ---
+    const columnasResumen = [['Instalación']];
+    if (d.secciones.recibidas) columnasResumen[0].push('Recibidas en el período');
+    if (d.secciones.entregadas) columnasResumen[0].push('Entregadas en el período');
+    if (d.secciones.pendientes) columnasResumen[0].push('Pendientes hoy', 'Pendientes hace más de 7 días');
+    const filaResumen = (r) => {
+      const v = [r.instalacion];
+      if (d.secciones.recibidas) v.push(r.recibidas);
+      if (d.secciones.entregadas) v.push(r.entregadas);
+      if (d.secciones.pendientes) v.push(r.pendientes, r.atrasadas);
+      return v;
+    };
+    doc.autoTable({
+      startY: 44,
+      head: columnasResumen,
+      body: d.resumen.map(filaResumen),
+      foot: d.resumen.length > 1 ? [filaResumen(d.total)] : undefined,
+      styles: { ...estilos, fontSize: 9.5, cellPadding: 2.4 },
+      headStyles: cabeza,
+      footStyles: { fillColor: [235, 238, 244], textColor: [26, 26, 46], fontStyle: 'bold' },
+      didParseCell: (data) => {
+        if (data.column.index > 0) data.cell.styles.halign = 'center';
+      },
+      columnStyles: { 1: { halign: 'center' }, 2: { halign: 'center' }, 3: { halign: 'center' }, 4: { halign: 'center' } },
+      margin: margen,
+    });
+
+    const titulo = (texto, cantidad) => {
+      let y = (doc.lastAutoTable?.finalY || 44) + 12;
+      if (y > doc.internal.pageSize.getHeight() - 40) { doc.addPage(); y = 20; }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
+      doc.setTextColor(...COLOR_GRAFITO_RGB);
+      doc.text(`${texto} (${cantidad})`, 14, y);
+      return y + 3;
+    };
+    const vacio = (y, texto) => {
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      doc.setTextColor(...COLOR_GRIS_RGB);
+      doc.text(texto, 14, y + 6);
+      doc.lastAutoTable.finalY = y + 6;
+    };
+    const textoEstado = (f) => (f.estado === 'entregado' ? 'Entregada'
+      : f.estado === 'en_porteria' ? 'En portería' : (f.estado || '—'));
+
+    // --- Recibidas ---
+    if (d.secciones.recibidas) {
+      const y = titulo('Recibidas en el período', d.recibidas.length);
+      if (d.recibidas.length === 0) vacio(y, 'No se recibieron encomiendas en el período.');
+      else doc.autoTable({
+        startY: y,
+        head: [['Recibida', 'Instalación', 'Destinatario', 'Unidad', 'Descripción', 'Courier', 'Recibió', 'Estado hoy']],
+        body: d.recibidas.map((f) => [
+          fmtFH24(f.recibido_en), f.condominio_nombre || '', f.destinatario || '',
+          f.unidad || '', f.descripcion || '', f.empresa_courier || '',
+          f.guardia_receptor || '', textoEstado(f),
+        ]),
+        styles: estilos, headStyles: cabeza, margin: margen,
+        columnStyles: { 0: { cellWidth: 27 }, 3: { cellWidth: 16 }, 7: { cellWidth: 22 } },
+      });
+    }
+
+    // --- Entregadas ---
+    if (d.secciones.entregadas) {
+      const y = titulo('Entregadas en el período', d.entregadas.length);
+      if (d.entregadas.length === 0) vacio(y, 'No se entregaron encomiendas en el período.');
+      else doc.autoTable({
+        startY: y,
+        head: [['Entregada', 'Recibida', 'Instalación', 'Destinatario', 'Unidad', 'Retiró', 'Identidad', 'Firma', 'Entregó']],
+        body: d.entregadas.map((f) => [
+          fmtFH24(f.entregado_en), fmtFH24(f.recibido_en),
+          f.condominio_nombre || '', f.destinatario || '', f.unidad || '',
+          f.retirado_por || f.destinatario || '',
+          f.identidad_validada ? 'Validada' : 'Sin validar',
+          f.tiene_firma ? 'Sí' : 'No', f.guardia_entrega || '',
+        ]),
+        styles: estilos, headStyles: cabeza, margin: margen,
+        columnStyles: { 0: { cellWidth: 27 }, 1: { cellWidth: 27 }, 4: { cellWidth: 16 }, 6: { cellWidth: 18 }, 7: { cellWidth: 12 } },
+      });
+    }
+
+    // --- Pendientes ---
+    if (d.secciones.pendientes) {
+      const y = titulo(`Pendientes de retiro al ${fmtFecha(new Date().toISOString())}`, d.pendientes.length);
+      if (d.pendientes.length === 0) vacio(y, 'No hay encomiendas pendientes de retiro.');
+      else doc.autoTable({
+        startY: y,
+        head: [['Recibida', 'Días', 'Instalación', 'Destinatario', 'Unidad', 'Descripción', 'Courier', 'Recibió']],
+        body: d.pendientes.map((f) => [
+          fmtFH24(f.recibido_en), f.dias_en_porteria ?? '',
+          f.condominio_nombre || '', f.destinatario || '', f.unidad || '',
+          f.descripcion || '', f.empresa_courier || '', f.guardia_receptor || '',
+        ]),
+        styles: estilos, headStyles: cabeza, margin: margen,
+        columnStyles: { 0: { cellWidth: 27 }, 1: { cellWidth: 12, halign: 'center' }, 4: { cellWidth: 16 } },
+        didParseCell: (data) => {
+          if (data.section === 'body' && data.column.index === 1 && Number(data.cell.raw) > 7) {
+            data.cell.styles.textColor = COLOR_ROJO_RGB;
+            data.cell.styles.fontStyle = 'bold';
+          }
+        },
+      });
+    }
+
+    dibujarPiePdf(doc);
+    doc.save(nombreArchivo);
+  },
+
+  async excel(d, nombreArchivo) {
+    await cargarLibreriaExcel();
+    const XLSX = window.XLSX;
+    const libro = XLSX.utils.book_new();
+    const agregarHoja = (nombre, filas, anchos) => {
+      const hoja = XLSX.utils.json_to_sheet(filas);
+      hoja['!cols'] = anchos.map((w) => ({ wch: w }));
+      if (filas.length) hoja['!autofilter'] = { ref: hoja['!ref'] };
+      XLSX.utils.book_append_sheet(libro, hoja, nombre);
+    };
+    const textoEstado = (f) => (f.estado === 'entregado' ? 'Entregada'
+      : f.estado === 'en_porteria' ? 'En portería' : (f.estado || ''));
+
+    // Resumen
+    const filaResumen = (r) => {
+      const v = { 'Instalación': r.instalacion };
+      if (d.secciones.recibidas) v['Recibidas en el período'] = r.recibidas;
+      if (d.secciones.entregadas) v['Entregadas en el período'] = r.entregadas;
+      if (d.secciones.pendientes) {
+        v['Pendientes hoy'] = r.pendientes;
+        v['Pendientes hace más de 7 días'] = r.atrasadas;
+      }
+      return v;
+    };
+    const hojaResumen = XLSX.utils.aoa_to_sheet([
+      ['Tomass Seguridad — Informe de encomiendas'],
+      [`${d.nombreInst} · Del ${fmtFH24(d.desde)} al ${fmtFH24(d.hasta)}`],
+      [`Generado el ${fmtFH24(new Date().toISOString())}`],
+      [],
+    ]);
+    XLSX.utils.sheet_add_json(hojaResumen,
+      [...d.resumen.map(filaResumen), filaResumen(d.total)], { origin: 'A5' });
+    hojaResumen['!cols'] = [{ wch: 38 }, { wch: 22 }, { wch: 22 }, { wch: 16 }, { wch: 28 }];
+    XLSX.utils.book_append_sheet(libro, hojaResumen, 'Resumen');
+
+    if (d.secciones.recibidas) {
+      agregarHoja('Recibidas', d.recibidas.map((f) => ({
+        'Recibida': fmtFH24(f.recibido_en),
+        'Instalación': f.condominio_nombre || '',
+        'Destinatario': f.destinatario || '',
+        'Unidad': f.unidad || '',
+        'Descripción': f.descripcion || '',
+        'Courier': f.empresa_courier || '',
+        'N° seguimiento': f.numero_seguimiento || '',
+        'Recibió (guardia)': f.guardia_receptor || '',
+        'Estado hoy': textoEstado(f),
+        'Entregada': f.entregado_en ? fmtFH24(f.entregado_en) : '',
+      })), [17, 30, 28, 10, 34, 14, 18, 24, 12, 17]);
+    }
+    if (d.secciones.entregadas) {
+      agregarHoja('Entregadas', d.entregadas.map((f) => ({
+        'Entregada': fmtFH24(f.entregado_en),
+        'Recibida': fmtFH24(f.recibido_en),
+        'Instalación': f.condominio_nombre || '',
+        'Destinatario': f.destinatario || '',
+        'Unidad': f.unidad || '',
+        'Descripción': f.descripcion || '',
+        'Retiró': f.retirado_por || f.destinatario || '',
+        'Identidad validada': f.identidad_validada ? 'Sí' : 'No',
+        'Firma': f.tiene_firma ? 'Sí' : 'No',
+        'Entregó (guardia)': f.guardia_entrega || '',
+        'Recibió (guardia)': f.guardia_receptor || '',
+      })), [17, 17, 30, 28, 10, 34, 28, 10, 8, 24, 24]);
+    }
+    if (d.secciones.pendientes) {
+      agregarHoja('Pendientes', d.pendientes.map((f) => ({
+        'Recibida': fmtFH24(f.recibido_en),
+        'Días en portería': f.dias_en_porteria ?? '',
+        'Instalación': f.condominio_nombre || '',
+        'Destinatario': f.destinatario || '',
+        'Unidad': f.unidad || '',
+        'Descripción': f.descripcion || '',
+        'Courier': f.empresa_courier || '',
+        'N° seguimiento': f.numero_seguimiento || '',
+        'Recibió (guardia)': f.guardia_receptor || '',
+      })), [17, 10, 30, 28, 10, 34, 14, 18, 24]);
+    }
+
+    XLSX.writeFile(libro, nombreArchivo, { compression: true });
+  },
+};
+
+// La librería de Excel (SheetJS) se baja recién la primera vez que se pide
+// un Excel, para no hacer más lento el panel al abrirlo.
+let cargaExcel = null;
+function cargarLibreriaExcel() {
+  if (window.XLSX) return Promise.resolve();
+  if (!cargaExcel) {
+    cargaExcel = new Promise((ok, falla) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+      s.onload = () => ok();
+      s.onerror = () => { cargaExcel = null; falla(new Error('No se pudo cargar el generador de Excel. Revisá la conexión.')); };
+      document.head.appendChild(s);
+    });
+  }
+  return cargaExcel;
+}
+
+// --------------------------------------------------------------------------
 // CATÁLOGO + ENRUTADOR
 // --------------------------------------------------------------------------
 
@@ -1113,6 +1506,7 @@ const Informes = {
   'movimientos':         InformeMovimientos,
   'paquetes-atrasados':  InformePaquetesAtrasados,
   'comparativa':         InformeComparativa,
+  'encomiendas':         InformeEncomiendas,
 };
 
 function iniciarInformes() {
