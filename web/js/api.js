@@ -67,6 +67,44 @@ const api = {
     return data || [];
   },
 
+  /// Informe de encomiendas: todo lo recibido o entregado entre `desde` y
+  /// `hasta` (ISO), más lo que sigue en portería. Usa web_informe_encomiendas
+  /// (migración 49). Si todavía no existe, arma lo mismo con la lista vieja
+  /// (tope 1000 entregadas) y devuelve posibleIncompleto=true si el período
+  /// es más largo que lo que esa lista alcanza a traer.
+  async informeEncomiendas({ condominioId, desde, hasta }) {
+    const { data, error } = await supabaseClient.rpc('web_informe_encomiendas', {
+      p_condominio_id: condominioId || null,
+      p_desde: desde,
+      p_hasta: hasta,
+    });
+    if (!error) return { filas: data || [], posibleIncompleto: false };
+
+    const [entregadas, pendientes] = await Promise.all([
+      api.paquetes({ condominioId, estado: 'entregado' }),
+      api.paquetes({ condominioId, estado: 'en_porteria' }),
+    ]);
+    const tDesde = new Date(desde).getTime();
+    const tHasta = new Date(hasta).getTime();
+    const ms = (iso) => (iso ? new Date(iso).getTime() : null);
+    const enRango = (iso) => iso && ms(iso) >= tDesde && ms(iso) <= tHasta;
+    const normalizar = (f) => ({
+      ...f,
+      tiene_firma: !!f.firma_url,
+      tiene_foto: !f.fotos_borradas_en && !!(f.foto_entrega_url || f.foto_url),
+    });
+    const filas = [
+      ...entregadas.filter((f) => enRango(f.recibido_en) || enRango(f.entregado_en)),
+      ...pendientes,
+    ].map(normalizar);
+    // La lista vieja trae las 1000 entregas más recientes: si llegó al tope y
+    // la más vieja que trajo es posterior al inicio del período, faltan datos.
+    const fechas = entregadas.map((f) => ms(f.entregado_en)).filter(Boolean);
+    const masVieja = fechas.length ? Math.min(...fechas) : null;
+    const posibleIncompleto = entregadas.length >= 1000 && masVieja > tDesde;
+    return { filas, posibleIncompleto };
+  },
+
   async guardiasDeTurno({ condominioId }) {
     const { data, error } = await supabaseClient.rpc('web_guardias_de_turno', {
       p_condominio_id: condominioId || null,
