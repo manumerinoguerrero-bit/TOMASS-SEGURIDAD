@@ -1429,9 +1429,13 @@ const InformeEncomiendas = {
     for (let i = 0; i < lista.length; i += 5) {
       await Promise.all(lista.slice(i, i + 5).map(async (f) => {
         const rutaFoto = f.fotos_borradas_en ? null : (f.foto_entrega_url || f.foto_url);
+        // Si una imagen falla (red, permiso), esa tarjeta sale sin ella y el
+        // PDF se arma igual con el resto.
         const [foto, firma] = await Promise.all([
-          rutaFoto ? api.urlFoto('paquetes', rutaFoto).then(fetchComoDataUrl).then((u) => achicarImagen(u, 900, 0.72)) : null,
-          f.firma_url ? api.urlFoto('firmas', f.firma_url).then(fetchComoDataUrl).then((u) => achicarImagen(u, 700, 0.85)) : null,
+          rutaFoto ? api.urlFoto('paquetes', rutaFoto).then(fetchComoDataUrl)
+            .then((u) => achicarImagen(u, 900, 0.72)).catch(() => null) : null,
+          f.firma_url ? api.urlFoto('firmas', f.firma_url).then(fetchComoDataUrl)
+            .then((u) => achicarImagen(u, 700, 0.85)).catch(() => null) : null,
         ]);
         imagenes.set(f.id, { foto, firma });
         hechas++;
