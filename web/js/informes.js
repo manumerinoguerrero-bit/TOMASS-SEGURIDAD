@@ -1159,6 +1159,11 @@ const InformeEncomiendas = {
         <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="encEntregadas" checked> Entregadas</label>
         <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="encPendientes" checked> Pendientes de retiro</label>
       </div>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin-bottom:14px;font-size:13.5px">
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="encConFotos" checked>
+          PDF con la foto de cada encomienda y la firma de quien la retiró</label>
+        <span style="color:var(--texto-suave);font-size:12px">(tarda más: baja las imágenes; 2 encomiendas por hoja)</span>
+      </div>
       <div class="informe-botones">
         <button class="btn-primario" id="encPdf">📄 Descargar PDF</button>
         <button class="btn-primario" id="encExcel">📊 Descargar Excel</button>
@@ -1242,6 +1247,7 @@ const InformeEncomiendas = {
     return {
       desdeStr, hastaStr, desde, hasta, nombreInst, secciones,
       recibidas, entregadas, pendientes, resumen, total, posibleIncompleto,
+      conFotos: document.getElementById('encConFotos').checked,
     };
   },
 
@@ -1258,7 +1264,12 @@ const InformeEncomiendas = {
 
       const stamp = (x) => x.replace('T', '_').replace(':', 'h');
       const archivo = `encomiendas-${nombreArchivoSeguro(d.nombreInst)}-${stamp(d.desdeStr)}-al-${stamp(d.hastaStr)}`;
-      if (formato === 'pdf') {
+      if (formato === 'pdf' && d.conFotos) {
+        await InformeEncomiendas.pdfConFotos(d, `${archivo}.pdf`, (hechas, total) => {
+          boton.textContent = `Bajando fotos y firmas ${hechas}/${total}…`;
+        });
+        boton.textContent = 'Armando el PDF…';
+      } else if (formato === 'pdf') {
         await InformeEncomiendas.pdf(d, `${archivo}.pdf`);
       } else {
         await InformeEncomiendas.excel(d, `${archivo}.xlsx`);
@@ -1395,6 +1406,103 @@ const InformeEncomiendas = {
     doc.save(nombreArchivo);
   },
 
+  /**
+   * PDF con foto y firma: primera hoja con el resumen por instalación y
+   * después cada sección elegida con una tarjeta por encomienda (la misma
+   * tarjeta del PDF de la pestaña Paquetes): datos + foto + firma.
+   * Cada imagen se baja una sola vez aunque la encomienda salga en dos
+   * secciones (recibida y entregada en el mismo período), y se achica antes
+   * de meterla para que el PDF no pese cientos de MB.
+   */
+  async pdfConFotos(d, nombreArchivo, alProgresar) {
+    const secciones = [];
+    if (d.secciones.recibidas) secciones.push({ titulo: 'Recibidas en el período', filas: d.recibidas });
+    if (d.secciones.entregadas) secciones.push({ titulo: 'Entregadas en el período', filas: d.entregadas });
+    if (d.secciones.pendientes) secciones.push({ titulo: `Pendientes de retiro al ${fmtFecha(new Date().toISOString())}`, filas: d.pendientes });
+
+    // 1) Bajar las imágenes, de a 5 en paralelo.
+    const unicas = new Map();
+    secciones.forEach((sec) => sec.filas.forEach((f) => unicas.set(f.id, f)));
+    const lista = [...unicas.values()];
+    const imagenes = new Map();
+    let hechas = 0;
+    for (let i = 0; i < lista.length; i += 5) {
+      await Promise.all(lista.slice(i, i + 5).map(async (f) => {
+        const rutaFoto = f.fotos_borradas_en ? null : (f.foto_entrega_url || f.foto_url);
+        const [foto, firma] = await Promise.all([
+          rutaFoto ? api.urlFoto('paquetes', rutaFoto).then(fetchComoDataUrl).then((u) => achicarImagen(u, 900, 0.72)) : null,
+          f.firma_url ? api.urlFoto('firmas', f.firma_url).then(fetchComoDataUrl).then((u) => achicarImagen(u, 700, 0.85)) : null,
+        ]);
+        imagenes.set(f.id, { foto, firma });
+        hechas++;
+        alProgresar?.(hechas, lista.length);
+      }));
+    }
+
+    // 2) Armar el PDF (vertical, 2 tarjetas por hoja).
+    await asegurarEscudo();
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const anchoHoja = doc.internal.pageSize.getWidth();
+    const periodo = `${d.nombreInst} · Del ${fmtFH24(d.desde)} al ${fmtFH24(d.hasta)}`;
+
+    dibujarEncabezado(doc, anchoHoja, 'Informe de encomiendas', periodo);
+    const columnas = ['Instalación'];
+    if (d.secciones.recibidas) columnas.push('Recibidas');
+    if (d.secciones.entregadas) columnas.push('Entregadas');
+    if (d.secciones.pendientes) columnas.push('Pendientes hoy', 'Más de 7 días');
+    const filaResumen = (r) => {
+      const v = [r.instalacion];
+      if (d.secciones.recibidas) v.push(r.recibidas);
+      if (d.secciones.entregadas) v.push(r.entregadas);
+      if (d.secciones.pendientes) v.push(r.pendientes, r.atrasadas);
+      return v;
+    };
+    doc.autoTable({
+      startY: 34,
+      head: [columnas],
+      body: d.resumen.map(filaResumen),
+      foot: d.resumen.length > 1 ? [filaResumen(d.total)] : undefined,
+      styles: { font: 'helvetica', fontSize: 9.5, cellPadding: 2.4 },
+      headStyles: { fillColor: COLOR_GRAFITO_RGB, textColor: 255, fontStyle: 'bold' },
+      footStyles: { fillColor: [235, 238, 244], textColor: [26, 26, 46], fontStyle: 'bold' },
+      didParseCell: (data) => { if (data.column.index > 0) data.cell.styles.halign = 'center'; },
+      margin: { left: 10, right: 10 },
+    });
+    let yNota = doc.lastAutoTable.finalY + 8;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+    doc.setTextColor(...COLOR_GRIS_RGB);
+    doc.text(doc.splitTextToSize(
+      'En las hojas siguientes va cada encomienda con su foto y, si ya se entregó, la firma de quien la retiró. ' +
+      '"Foto borrada" = la foto ya se había informado y se borró desde el panel para liberar espacio.', anchoHoja - 20), 10, yNota);
+
+    const yTarjeta = [34, 162];
+    secciones.forEach((sec) => {
+      const titulo = `${sec.titulo} (${sec.filas.length})`;
+      if (sec.filas.length === 0) {
+        doc.addPage();
+        dibujarEncabezado(doc, anchoHoja, titulo, periodo);
+        doc.setFontSize(10); doc.setTextColor(...COLOR_GRIS_RGB);
+        doc.text('No hay encomiendas en esta sección.', 10, 44);
+        return;
+      }
+      sec.filas.forEach((f, i) => {
+        if (i % 2 === 0) {
+          doc.addPage();
+          dibujarEncabezado(doc, anchoHoja, titulo, periodo);
+        }
+        const img = imagenes.get(f.id) || {};
+        dibujarTarjetaPaquete(doc, {
+          x: 10, y: yTarjeta[i % 2], ancho: anchoHoja - 20, alto: 122,
+          paquete: f, foto: img.foto, firma: img.firma,
+        });
+      });
+    });
+
+    dibujarPiePdf(doc);
+    doc.save(nombreArchivo);
+  },
+
   async excel(d, nombreArchivo) {
     await cargarLibreriaExcel();
     const XLSX = window.XLSX;
@@ -1454,10 +1562,11 @@ const InformeEncomiendas = {
         'Descripción': f.descripcion || '',
         'Retiró': f.retirado_por || f.destinatario || '',
         'Identidad validada': f.identidad_validada ? 'Sí' : 'No',
+        'Foto': f.tiene_foto ? 'Sí' : (f.fotos_borradas_en ? 'Borrada (ya informada)' : 'No'),
         'Firma': f.tiene_firma ? 'Sí' : 'No',
         'Entregó (guardia)': f.guardia_entrega || '',
         'Recibió (guardia)': f.guardia_receptor || '',
-      })), [17, 17, 30, 28, 10, 34, 28, 10, 8, 24, 24]);
+      })), [17, 17, 30, 28, 10, 34, 28, 10, 12, 8, 24, 24]);
     }
     if (d.secciones.pendientes) {
       agregarHoja('Pendientes', d.pendientes.map((f) => ({
@@ -1476,6 +1585,32 @@ const InformeEncomiendas = {
     XLSX.writeFile(libro, nombreArchivo, { compression: true });
   },
 };
+
+// Achica una imagen (dataURL) a un lado máximo de `maxLado` px y la pasa a
+// JPEG con fondo blanco. Una foto del celular pesa ~200 KB; achicada queda en
+// ~60 KB, y un informe de un mes con cientos de fotos sigue siendo liviano.
+// Si algo falla devuelve la imagen original.
+function achicarImagen(dataUrl, maxLado, calidad) {
+  if (!dataUrl) return Promise.resolve(null);
+  return new Promise((ok) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const escala = Math.min(1, maxLado / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * escala));
+        c.height = Math.max(1, Math.round(img.height * escala));
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        ok(c.toDataURL('image/jpeg', calidad));
+      } catch (_) { ok(dataUrl); }
+    };
+    img.onerror = () => ok(null);
+    img.src = dataUrl;
+  });
+}
 
 // La librería de Excel (SheetJS) se baja recién la primera vez que se pide
 // un Excel, para no hacer más lento el panel al abrirlo.

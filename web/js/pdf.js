@@ -361,7 +361,9 @@ function dibujarTarjetaPaquete(doc, { x, y, ancho, alto, paquete, foto, firma })
     doc.text(label, col1, lineaY);
     doc.setTextColor(26, 26, 46);
     doc.setFont('helvetica', 'normal');
-    doc.text(String(valor || '—').substring(0, 50), col2, lineaY);
+    // Recortado al ancho de la columna para que no se meta debajo de la foto.
+    const texto = doc.splitTextToSize(String(valor || '—'), 60)[0];
+    doc.text(texto, col2, lineaY);
     lineaY += 5;
   };
 
@@ -375,7 +377,7 @@ function dibujarTarjetaPaquete(doc, { x, y, ancho, alto, paquete, foto, firma })
     doc.text('Descripción:', col1, lineaY);
     doc.setTextColor(26, 26, 46);
     doc.setFont('helvetica', 'normal');
-    const lines = doc.splitTextToSize(paquete.descripcion, 90);
+    const lines = doc.splitTextToSize(paquete.descripcion, 60);
     doc.text(lines.slice(0, 2), col2, lineaY);  // máx 2 líneas
     lineaY += 5 * Math.min(lines.length, 2);
   }
@@ -389,8 +391,9 @@ function dibujarTarjetaPaquete(doc, { x, y, ancho, alto, paquete, foto, firma })
     linea('Retiró:',       paquete.retirado_por || paquete.destinatario);
     linea('Entregado:',    formatearValorPdf(paquete.entregado_en));
     linea('Entregó:',      paquete.guardia_entrega);
+    // Sin ✓ ni ⚠: la letra del PDF no los tiene y salían como basura.
     linea('Identidad:',    paquete.identidad_validada
-                             ? '✓ Validada' : '⚠ Sin validar');
+                             ? 'Validada' : 'Sin validar');
   }
 
   // Foto + firma (lado derecho)
@@ -401,29 +404,46 @@ function dibujarTarjetaPaquete(doc, { x, y, ancho, alto, paquete, foto, firma })
   if (foto) {
     try {
       const altoFoto = 55;
-      doc.addImage(foto, formatoImagenDeDataUrl(foto),
-        xDerecha, yCuerpo, anchoImagen, altoFoto);
+      dibujarImagenAjustada(doc, foto, xDerecha, yCuerpo, anchoImagen, altoFoto);
       doc.setFontSize(7);
       doc.setTextColor(107, 114, 128);
       doc.text('Foto del paquete', xDerecha, yCuerpo + altoFoto + 3);
     } catch (_) { /* foto corrupta, ignorar */ }
   } else {
-    recuadroVacio(doc, xDerecha, yCuerpo, anchoImagen, 55, 'Sin foto');
+    recuadroVacio(doc, xDerecha, yCuerpo, anchoImagen, 55,
+      paquete.fotos_borradas_en ? 'Foto borrada (ya informada)' : 'Sin foto');
   }
 
   // Firma del residente (si hay)
   const yFirma = yCuerpo + 62;
   if (firma) {
     try {
-      doc.addImage(firma, formatoImagenDeDataUrl(firma),
-        xDerecha, yFirma, anchoImagen, 40);
+      dibujarImagenAjustada(doc, firma, xDerecha, yFirma, anchoImagen, 40);
       doc.setFontSize(7);
       doc.setTextColor(107, 114, 128);
-      doc.text('Firma del residente', xDerecha, yFirma + 43);
+      doc.text('Firma de quien retiró', xDerecha, yFirma + 43);
     } catch (_) { /* firma corrupta */ }
   } else if (paquete.estado === 'entregado') {
     recuadroVacio(doc, xDerecha, yFirma, anchoImagen, 40, 'Sin firma');
   }
+}
+
+/**
+ * Mete la imagen dentro del recuadro (x, y, w, h) sin deformarla: la achica
+ * hasta que entre y la centra. Antes se estiraba al recuadro y las fotos
+ * verticales del celular salían aplastadas.
+ */
+function dibujarImagenAjustada(doc, dataUrl, x, y, w, h) {
+  let ancho = w;
+  let alto = h;
+  try {
+    const props = doc.getImageProperties(dataUrl);
+    const escala = Math.min(w / props.width, h / props.height);
+    ancho = props.width * escala;
+    alto = props.height * escala;
+  } catch (_) { /* si no se pueden leer las medidas, ocupa todo el recuadro */ }
+  doc.addImage(dataUrl, formatoImagenDeDataUrl(dataUrl),
+    x + (w - ancho) / 2, y + (h - alto) / 2, ancho, alto);
 }
 
 function recuadroVacio(doc, x, y, w, h, texto) {
