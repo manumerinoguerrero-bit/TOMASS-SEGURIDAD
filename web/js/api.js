@@ -68,12 +68,13 @@ const api = {
   },
 
   /// Informe de encomiendas: todo lo recibido o entregado entre `desde` y
-  /// `hasta` (ISO), más lo que sigue en portería. Usa web_informe_encomiendas
-  /// (migración 49). Si todavía no existe, arma lo mismo con la lista vieja
-  /// (tope 1000 entregadas) y devuelve posibleIncompleto=true si el período
-  /// es más largo que lo que esa lista alcanza a traer.
+  /// `hasta` (ISO), más lo que sigue en portería, con la ubicación de la foto
+  /// y la firma de cada una. Usa web_informe_encomiendas_v2 (migración 50).
+  /// Si todavía no existe, arma lo mismo con la lista vieja (tope 1000
+  /// entregadas) y devuelve posibleIncompleto=true si el período es más largo
+  /// que lo que esa lista alcanza a traer.
   async informeEncomiendas({ condominioId, desde, hasta }) {
-    const { data, error } = await supabaseClient.rpc('web_informe_encomiendas', {
+    const { data, error } = await supabaseClient.rpc('web_informe_encomiendas_v2', {
       p_condominio_id: condominioId || null,
       p_desde: desde,
       p_hasta: hasta,
