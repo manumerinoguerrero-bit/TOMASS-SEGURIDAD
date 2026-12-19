@@ -61,12 +61,24 @@
     <section class="vista oculta" data-vista="ingresos">
       <div class="toolbar">
         <label>
+          Instalación
+          <select id="ingresosCondo" class="filtro-condo"></select>
+        </label>
+        <label>
           Desde
           <input type="date" id="ingresosDesde">
         </label>
         <label>
+          Hora
+          <input type="time" id="ingresosHoraDesde" title="Hora de inicio (vacío = desde las 00:00)">
+        </label>
+        <label>
           Hasta
           <input type="date" id="ingresosHasta">
+        </label>
+        <label>
+          Hora
+          <input type="time" id="ingresosHoraHasta" title="Hora de término (vacío = hasta las 23:59)">
         </label>
         <button class="btn-primario" id="btnFiltrarIngresos">Filtrar</button>
         <button class="btn-descargar" id="btnCsvIngresos" title="Descargar en CSV para Excel">
@@ -101,6 +113,26 @@
     <section class="vista oculta" data-vista="novedades">
       <div class="toolbar">
         <label>
+          Instalación
+          <select id="novedadesCondo" class="filtro-condo"></select>
+        </label>
+        <label>
+          Desde
+          <input type="date" id="novedadesDesde">
+        </label>
+        <label>
+          Hora
+          <input type="time" id="novedadesHoraDesde" title="Hora de inicio (vacío = desde las 00:00)">
+        </label>
+        <label>
+          Hasta
+          <input type="date" id="novedadesHasta">
+        </label>
+        <label>
+          Hora
+          <input type="time" id="novedadesHoraHasta" title="Hora de término (vacío = hasta las 23:59)">
+        </label>
+        <label>
           Estado
           <select id="novedadesEstado">
             <option value="abierto" selected>Abiertas</option>
@@ -124,6 +156,26 @@
     <!-- PAQUETES -->
     <section class="vista oculta" data-vista="paquetes">
       <div class="toolbar">
+        <label>
+          Instalación
+          <select id="paquetesCondo" class="filtro-condo"></select>
+        </label>
+        <label>
+          Desde
+          <input type="date" id="paquetesDesde">
+        </label>
+        <label>
+          Hora
+          <input type="time" id="paquetesHoraDesde" title="Hora de inicio (vacío = desde las 00:00)">
+        </label>
+        <label>
+          Hasta
+          <input type="date" id="paquetesHasta">
+        </label>
+        <label>
+          Hora
+          <input type="time" id="paquetesHoraHasta" title="Hora de término (vacío = hasta las 23:59)">
+        </label>
         <label>
           Estado
           <select id="paquetesEstado">
