@@ -70,8 +70,16 @@ const estado = {
   document.getElementById('selectorInstalacion')
     .addEventListener('change', (ev) => {
       estado.condominioFiltro = ev.target.value || null;
+      sincronizarSelectoresDeInstalacion();
       renderVistaActiva();
     });
+  document.querySelectorAll('.filtro-condo').forEach((sel) => {
+    sel.addEventListener('change', (ev) => {
+      estado.condominioFiltro = ev.target.value || null;
+      sincronizarSelectoresDeInstalacion();
+      renderVistaActiva();
+    });
+  });
 
   document.querySelectorAll('.pestana').forEach((btn) => {
     btn.addEventListener('click', () => cambiarTab(btn.dataset.tab));
@@ -136,6 +144,53 @@ function llenarSelectorInstalacion() {
       sel.appendChild(op);
     }
   }
+  llenarSelectoresDeInstalacionPorPestana();
+}
+
+/** Los filtros de Ingresos, Novedades y Paquetes tienen su propio selector de
+ *  instalación. Todos comparten el valor con el de la barra superior
+ *  (estado.condominioFiltro), así que cambiarlo en un lugar lo cambia en todos. */
+function llenarSelectoresDeInstalacionPorPestana() {
+  document.querySelectorAll('.filtro-condo').forEach((sel) => {
+    sel.innerHTML = '';
+    if (estado.instalaciones.length > 1) {
+      sel.add(new Option('Todas mis instalaciones', ''));
+      for (const i of estado.instalaciones) sel.add(new Option(i.nombre, i.id));
+    } else {
+      sel.add(new Option(estado.instalaciones[0]?.nombre || 'Sin instalación', ''));
+    }
+    sel.value = estado.condominioFiltro || '';
+  });
+}
+
+function sincronizarSelectoresDeInstalacion() {
+  const v = estado.condominioFiltro || '';
+  document.getElementById('selectorInstalacion').value = v;
+  document.querySelectorAll('.filtro-condo').forEach((sel) => { sel.value = v; });
+}
+
+/** Lee fecha + hora de una pestaña y devuelve el rango como objetos Date.
+ *  Hora vacía = todo el día (00:00 al inicio, 23:59 al final). Una hora sin
+ *  fecha se ignora, porque sola no define un momento. */
+function rangoFechaHora(prefijo) {
+  const val = (id) => document.getElementById(prefijo + id).value;
+  const fd = val('Desde');
+  const fh = val('Hasta');
+  return {
+    desde: fd ? new Date(`${fd}T${val('HoraDesde') || '00:00'}:00`) : null,
+    hasta: fh ? new Date(`${fh}T${val('HoraHasta') || '23:59'}:59`) : null,
+  };
+}
+
+function filtrarPorRango(filas, campoFecha, rango) {
+  if (!rango.desde && !rango.hasta) return filas;
+  return filas.filter((f) => {
+    const t = new Date(f[campoFecha]);
+    if (isNaN(t)) return false;
+    if (rango.desde && t < rango.desde) return false;
+    if (rango.hasta && t > rango.hasta) return false;
+    return true;
+  });
 }
 
 function rotuloRol(rol) {
@@ -251,12 +306,11 @@ async function renderResumen() {
 async function renderIngresos() {
   const tbody = document.getElementById('ingresosTbody');
   tbody.innerHTML = '<tr><td colspan="8" class="cargando">Cargando…</td></tr>';
-  const desdeInput = document.getElementById('ingresosDesde').value;
-  const hastaInput = document.getElementById('ingresosHasta').value;
+  const rango = rangoFechaHora('ingresos');
   try {
     const filas = await api.ingresos({
-      desde: desdeInput ? new Date(desdeInput + 'T00:00:00').toISOString() : undefined,
-      hasta: hastaInput ? new Date(hastaInput + 'T23:59:59').toISOString() : undefined,
+      desde: rango.desde ? rango.desde.toISOString() : undefined,
+      hasta: rango.hasta ? rango.hasta.toISOString() : undefined,
       condominioId: estado.condominioFiltro,
     });
     estado.ultimasFilas.ingresos = filas;
@@ -293,10 +347,11 @@ async function renderNovedades() {
   cont.innerHTML = '<div class="cargando">Cargando…</div>';
   const estadoFiltro = document.getElementById('novedadesEstado').value;
   try {
-    const filas = await api.novedades({
+    const todas = await api.novedades({
       estado: estadoFiltro || null,
       condominioId: estado.condominioFiltro,
     });
+    const filas = filtrarPorRango(todas, 'ocurrido_en', rangoFechaHora('novedades'));
     estado.ultimasFilas.novedades = filas;
     if (filas.length === 0) {
       cont.innerHTML = '<div class="vacio">Sin novedades en este filtro.</div>';
@@ -354,10 +409,16 @@ async function renderPaquetes() {
   // "" = todos; 'en_porteria' | 'entregado' = filtro específico
   estado.paquetesEstadoActual = estadoSel || null;
   try {
-    const filas = await api.paquetes({
+    const todas = await api.paquetes({
       condominioId: estado.condominioFiltro,
       estado: estadoSel === '' ? null : estadoSel,
     });
+    // Fecha usada: la de entrega si se miran los ya entregados; si no, la de
+    // recepción en portería.
+    const rangoPaq = rangoFechaHora('paquetes');
+    const filas = estadoSel === 'entregado'
+      ? filtrarPorRango(todas, 'entregado_en', rangoPaq)
+      : filtrarPorRango(todas, 'recibido_en', rangoPaq);
     estado.ultimasFilas.paquetes = filas;
     if (filas.length === 0) {
       const msg = estadoSel === 'entregado'
