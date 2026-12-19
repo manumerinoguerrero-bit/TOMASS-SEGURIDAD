@@ -64,10 +64,10 @@ function haceDiasIso(dias) {
 
 // Ensancha un rango YYYY-MM-DD a timestamp UTC completo (00:00 a 23:59:59)
 // para que las queries agarren todo el día en la zona local del usuario.
-function rangoAConsulta(desde, hasta) {
+function rangoAConsulta(desde, hasta, horaDesde = '', horaHasta = '') {
   return {
-    desde: new Date(`${desde}T00:00:00`).toISOString(),
-    hasta: new Date(`${hasta}T23:59:59`).toISOString(),
+    desde: new Date(`${desde}T${horaDesde || '00:00'}:00`).toISOString(),
+    hasta: new Date(`${hasta}T${horaHasta || '23:59'}:59`).toISOString(),
   };
 }
 
@@ -217,6 +217,15 @@ async function capturarMapaComoPng({ puntos, marcas = [], rastro = [], pins = []
       radius: 6, color: p.color || '#0D2B5E', fillColor: p.color || '#0D2B5E',
       fillOpacity: 0.9, weight: 2,
     }).addTo(mapa);
+    if (p.etiqueta) {
+      L.marker([p.lat, p.lng], {
+        icon: L.divIcon({
+          className: 'pin-hora',
+          html: `<div style="background:rgba(255,255,255,.92);color:#0D2B5E;border-radius:4px;padding:1px 4px;font-weight:700;font-size:11px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.5);transform:translate(8px,-18px)">${p.etiqueta}</div>`,
+          iconSize: [0, 0],
+        }),
+      }).addTo(mapa);
+    }
     bounds.push([p.lat, p.lng]);
   }
 
@@ -632,8 +641,14 @@ const InformeRecorridoTurno = {
         <label>Desde
           <input type="date" id="rtDesde" value="${haceDiasIso(7)}">
         </label>
+        <label>Hora desde
+          <input type="time" id="rtHoraDesde" title="Vacío = desde las 00:00">
+        </label>
         <label>Hasta
           <input type="date" id="rtHasta" value="${hoyIso()}">
+        </label>
+        <label>Hora hasta
+          <input type="time" id="rtHoraHasta" title="Vacío = hasta las 23:59">
         </label>
       </div>
       <button class="btn-primario" id="rtListar">Buscar turnos</button>
@@ -650,7 +665,10 @@ const InformeRecorridoTurno = {
       const condoId = document.getElementById('rtCondo').value;
       const desdeStr = document.getElementById('rtDesde').value;
       const hastaStr = document.getElementById('rtHasta').value;
-      const { desde, hasta } = rangoAConsulta(desdeStr, hastaStr);
+      const { desde, hasta } = rangoAConsulta(
+        desdeStr, hastaStr,
+        document.getElementById('rtHoraDesde').value,
+        document.getElementById('rtHoraHasta').value);
       const turnos = await api.turnosDelCondominio({
         condominioId: condoId, desde, hasta,
       });
@@ -661,11 +679,12 @@ const InformeRecorridoTurno = {
         return;
       }
       div.innerHTML = `<table class="tabla" style="width:100%;font-size:12.5px">
-        <thead><tr><th>Día</th><th>Guardia</th><th>Garita</th><th>Duración</th><th>Marcas</th><th>Accesos</th><th></th></tr></thead>
+        <thead><tr><th>Inicio</th><th>Término</th><th>Guardia</th><th>Garita</th><th>Duración</th><th>Marcas</th><th>Accesos</th><th></th></tr></thead>
         <tbody>
           ${turnos.map((t) => `
             <tr>
               <td>${fmtFechaHora(t.inicio)}</td>
+              <td>${t.cerrado_en ? fmtFechaHora(t.cerrado_en) : 'En curso'}</td>
               <td>${escapar(t.guardia_nombre)}</td>
               <td>${escapar(t.garita)}</td>
               <td>${escapar(t.minutos)} min${t.cierre_automatico ? `<br><span class="chip chip-senal-frio" title="El guardia no apretó Terminar turno">${escapar(rotuloCierreAutomatico(t.cierre_automatico))}</span>` : ''}</td>
@@ -697,6 +716,7 @@ const InformeRecorridoTurno = {
       const rastro = puntos.filter((p) => p.lat && p.lng).map((p) => [p.lat, p.lng]);
       const pins = puntos.filter((p) => p.tipo !== 'ping').map((p) => ({
         lat: p.lat, lng: p.lng,
+        etiqueta: p.tipo === 'marca_ronda' || p.tipo === 'apertura' ? fmtHora(p.cuando) : null,
         color: p.tipo === 'apertura' ? '#F59E0B' :
                p.tipo === 'marca_ronda' ? '#0D2B5E' : '#27AE60',
       }));
@@ -706,8 +726,10 @@ const InformeRecorridoTurno = {
       await asegurarEscudo();
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
       const t0 = puntos[0];
+      const tN = puntos[puntos.length - 1];
+      const eventos = puntos.filter((p) => p.tipo !== 'ping');
       dibujarCabeceraPdf(doc, 'Recorrido GPS del turno',
-        `${fmtFechaHora(t0.cuando)} · ${puntos.length} puntos registrados`);
+        `${fmtFechaHora(t0.cuando)} a ${fmtFechaHora(tN.cuando)} · ${puntos.length} puntos GPS · ${eventos.length} rondas/accesos (con su hora en el mapa)`);
       if (png) {
         doc.addImage(png, 'JPEG', 14, 44, 180, 170);
       } else {
@@ -717,7 +739,7 @@ const InformeRecorridoTurno = {
       doc.autoTable({
         startY: 220,
         head: [['Hora', 'Tipo', 'Qué pasó']],
-        body: puntos.slice(0, 40).map((p) => [
+        body: (eventos.length ? eventos : puntos.slice(0, 40)).map((p) => [
           fmtHora(p.cuando),
           p.tipo === 'apertura' ? 'Apertura' :
           p.tipo === 'marca_ronda' ? 'Ronda' :
