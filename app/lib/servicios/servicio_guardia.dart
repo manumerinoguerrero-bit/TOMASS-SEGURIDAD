@@ -673,6 +673,21 @@ class ServicioGuardia {
     }
   }
 
+  /// Manda al servidor los eventos del rastreo (app en segundo plano, sin red,
+  /// posiciones descartadas…) para poder explicar después por qué hubo un hueco
+  /// en el recorrido. Devuelve false si no llegó; el rastreador los reintenta.
+  Future<bool> registrarEventosRastreo(
+      List<Map<String, dynamic>> eventos) async {
+    try {
+      await _supabase.rpc('registrar_eventos_rastreo', params: {
+        'p_eventos': eventos,
+      }).timeout(const Duration(seconds: 8));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Registra la salida de una persona que está dentro, clonando los datos
   /// (nombre, RUT, unidad, patente, garita, vehículo) de su último ingreso.
   ///

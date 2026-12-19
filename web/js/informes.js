@@ -618,6 +618,59 @@ const InformeResumenMensual = {
 // INFORME 3: MAPA DE RECORRIDO GPS DEL TURNO
 // --------------------------------------------------------------------------
 
+/** Frase en español para un evento que anotó la app del guardia. */
+function textoEventoRastreo(e, inicioTurno) {
+  const d = e.detalle || {};
+  const si = (v) => (v === true ? 'sí' : v === false ? 'NO' : '?');
+  switch (e.tipo) {
+    case 'inicio_rastreo': {
+      const tarde = inicioTurno &&
+        (new Date(e.cuando) - new Date(inicioTurno)) > 5 * 60 * 1000;
+      return `${tarde ? 'La app se volvió a abrir (se había cerrado). ' : 'La app arrancó el rastreo. '}` +
+        `Batería sin restricciones: ${si(d.bateria_sin_restricciones)}; ` +
+        `ubicación "siempre": ${si(d.ubicacion_siempre)}; ` +
+        `notificaciones: ${si(d.notificaciones)}; GPS encendido: ${si(d.gps_encendido)}`;
+    }
+    case 'segundo_plano': return 'El guardia dejó la app en segundo plano';
+    case 'primer_plano': return 'El guardia volvió a la app';
+    case 'fix_descartado_precision':
+      return `${d.cantidad} posiciones descartadas por mala precisión (peor: ${d.peor_precision_m} m)`;
+    case 'fix_descartado_viejo': return `${d.cantidad} posiciones descartadas por antiguas`;
+    case 'stream_reabierto': return `La app reinició el GPS tras ${d.silencio_min} min sin señal`;
+    case 'sin_posicion': return `El GPS no entregó posición (${d.silencio_min} min)`;
+    case 'sin_red': return 'El teléfono se quedó sin internet';
+    case 'red_recuperada': return `Volvió el internet (${d.en_espera ?? 0} posiciones en espera)`;
+    case 'ubicacion_apagada': return 'La ubicación (GPS) del teléfono se apagó';
+    case 'ubicacion_encendida': return 'La ubicación (GPS) del teléfono se encendió';
+    default: return e.tipo;
+  }
+}
+
+/** Huecos de más de 10 min entre posiciones GPS, con lo que anotó la app. */
+function huecosDelRecorrido(puntos, eventos, inicioTurno) {
+  const gps = puntos.filter((p) => p.tipo === 'ping' || p.tipo === 'apertura');
+  const MARGEN = 2 * 60 * 1000;
+  const huecos = [];
+  for (let i = 1; i < gps.length; i++) {
+    const a = new Date(gps[i - 1].cuando);
+    const b = new Date(gps[i].cuando);
+    const min = Math.round((b - a) / 60000);
+    if (min <= 10) continue;
+    const dentro = eventos.filter((e) => {
+      const t = new Date(e.cuando);
+      return t >= a - MARGEN && t <= +b + MARGEN;
+    });
+    huecos.push({
+      desde: a, hasta: b, min,
+      causa: dentro.length
+        ? dentro.map((e) => `${fmtHora(e.cuando)} ${textoEventoRastreo(e, inicioTurno)}`).join('\n')
+        : 'Sin registro de la app en ese lapso (posible cierre de la app por Android o teléfono apagado)',
+    });
+  }
+  return huecos.sort((x, y) => y.min - x.min).slice(0, 15)
+    .sort((x, y) => x.desde - y.desde);
+}
+
 const InformeRecorridoTurno = {
   nombre: 'Mapa de recorrido del turno',
 
@@ -709,6 +762,7 @@ const InformeRecorridoTurno = {
   async generar(turnoId) {
     try {
       const puntos = await api.recorridoGpsTurno(turnoId);
+      const eventosApp = await api.eventosRastreoTurno(turnoId);
       if (puntos.length === 0) {
         avisoEnPanel('Ese turno no tiene puntos GPS registrados.', 'err');
         return;
@@ -749,6 +803,17 @@ const InformeRecorridoTurno = {
         styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.8 },
         headStyles: { fillColor: COLOR_GRAFITO_RGB, textColor: 255 },
       });
+      const huecos = huecosDelRecorrido(puntos, eventosApp, t0.cuando);
+      if (huecos.length) {
+        doc.autoTable({
+          startY: doc.lastAutoTable.finalY + 8,
+          head: [['Sin señal GPS desde', 'hasta', 'Min', 'Qué anotó la app del guardia']],
+          body: huecos.map((h) => [fmtHora(h.desde), fmtHora(h.hasta), h.min, h.causa]),
+          styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.8 },
+          headStyles: { fillColor: COLOR_ROJO_RGB, textColor: 255 },
+          columnStyles: { 3: { cellWidth: 95 } },
+        });
+      }
       dibujarPiePdf(doc);
       doc.save(`recorrido-${turnoId.slice(0, 8)}.pdf`);
       avisoEnPanel('PDF listo.', 'ok');
