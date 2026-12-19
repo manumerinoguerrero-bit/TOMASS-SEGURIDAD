@@ -636,7 +636,7 @@ const InformeRecorridoTurno = {
           <input type="date" id="rtHasta" value="${hoyIso()}">
         </label>
       </div>
-      <button class="btn-neutro" id="rtListar">Buscar turnos</button>
+      <button class="btn-primario" id="rtListar">Buscar turnos</button>
       <div class="informe-vista-previa oculto" id="rtListaTurnos" style="margin-top:12px"></div>
     `;
     document.getElementById('rtListar').addEventListener('click', () =>
