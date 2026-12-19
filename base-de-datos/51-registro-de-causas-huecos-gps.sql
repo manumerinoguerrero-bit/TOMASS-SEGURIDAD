@@ -77,8 +77,11 @@ begin
     exception when others then
       v_cuando := now();
     end;
-    -- La hora del teléfono solo vale si cae dentro del turno.
-    if v_cuando < v_turno.inicio or v_cuando > now() + interval '5 minutes' then
+    -- La hora del teléfono solo vale si cae dentro del turno: lo anterior al
+    -- inicio se deja en el inicio y lo del futuro se deja en "ahora".
+    if v_cuando < v_turno.inicio then
+      v_cuando := v_turno.inicio;
+    elsif v_cuando > now() + interval '5 minutes' then
       v_cuando := now();
     end if;
     insert into public.eventos_rastreo (turno_id, guardia_id, cuando, tipo, detalle)

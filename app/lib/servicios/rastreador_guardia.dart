@@ -87,6 +87,7 @@ class RastreadorGuardia with WidgetsBindingObserver {
   bool _volcandoEventos = false;
   bool? _ubicacionEncendida;
   bool _sinRedAnotada = false;
+  DateTime? _ultimoAvisoSilencio;
 
   final _pendientes = <_MuestraPendiente>[];
   static const _maxPendientes = 240; // 12 h a una muestra cada 3 min
@@ -375,13 +376,17 @@ class RastreadorGuardia with WidgetsBindingObserver {
           : LocationAccuracy.medium,
       espera: const Duration(seconds: 25),
     );
-    if (fix == null && silencio >= const Duration(minutes: 10)) {
-      _anotar('sin_posicion', {'silencio_min': silencio.inMinutes});
-    }
-
-    // Mudo hace demasiado: lo damos por muerto y lo abrimos de nuevo.
+    // Mudo hace demasiado: lo damos por muerto y lo abrimos de nuevo. Se anota
+    // una vez cada 10 min, no en cada vuelta del watchdog (cada 30 s).
     if (silencio > const Duration(minutes: 10)) {
-      _anotar('stream_reabierto', {'silencio_min': silencio.inMinutes});
+      final aviso = _ultimoAvisoSilencio;
+      if (aviso == null || ahora.difference(aviso) >= const Duration(minutes: 10)) {
+        _ultimoAvisoSilencio = ahora;
+        if (fix == null) {
+          _anotar('sin_posicion', {'silencio_min': silencio.inMinutes});
+        }
+        _anotar('stream_reabierto', {'silencio_min': silencio.inMinutes});
+      }
       await _suscribir();
     }
   }
@@ -429,6 +434,7 @@ class RastreadorGuardia with WidgetsBindingObserver {
     _ultimoVolcado = null;
     _ubicacionEncendida = null;
     _sinRedAnotada = false;
+    _ultimoAvisoSilencio = null;
     ultimaPosicion = null;
     ultimoEnvio.value = null;
     gpsSimulado.value = false;
