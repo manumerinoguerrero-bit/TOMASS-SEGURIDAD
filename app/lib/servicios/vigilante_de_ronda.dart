@@ -24,6 +24,7 @@ import 'package:geolocator/geolocator.dart';
 
 import '../modelos/guardia.dart';
 import 'rastreador_guardia.dart';
+import 'vibracion_de_marca.dart';
 import 'servicio_guardia.dart';
 
 /// Lo que la pantalla necesita para avisar "COMPLETADO".
@@ -170,6 +171,9 @@ class VigilanteDeRonda {
       // Si mientras tanto cambió la ronda, este resultado ya no aplica.
       if (_rondaId != rondaId) return;
       anotarResuelto(pc.id);
+      // Vibra desde aquí (no desde la pantalla) para que suene también si
+      // el guardia tiene otra pantalla abierta mientras camina la ronda.
+      if (!r.yaEstaba) unawaited(vibrarMarcaDePunto());
       if (!r.yaEstaba && !_marcasCtrl.isClosed) {
         _marcasCtrl.add(MarcaAutomatica(pc, r));
       }
