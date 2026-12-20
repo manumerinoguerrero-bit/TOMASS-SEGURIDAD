@@ -971,6 +971,7 @@ function ofrecerBorrarFotos(filas, idsConFotoEnPdf) {
 function ocultarAvisoBorrarFotos() {
   estado.fotosParaBorrar = null;
   document.getElementById('avisoBorrarFotos')?.classList.add('oculto');
+  document.getElementById('avisoBorrarFotosInforme')?.remove();
 }
 
 /** Ventana de confirmación: hay que escribir BORRAR, porque no tiene vuelta. */

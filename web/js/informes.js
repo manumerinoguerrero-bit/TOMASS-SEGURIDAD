@@ -1394,8 +1394,9 @@ const InformeEncomiendas = {
 
       const stamp = (x) => x.replace('T', '_').replace(':', 'h');
       const archivo = `encomiendas-${nombreArchivoSeguro(d.nombreInst)}-${stamp(d.desdeStr)}-al-${stamp(d.hastaStr)}`;
+      let idsConFotoEnPdf = null;
       if (formato === 'pdf' && d.conFotos) {
-        await InformeEncomiendas.pdfConFotos(d, `${archivo}.pdf`, (hechas, total) => {
+        idsConFotoEnPdf = await InformeEncomiendas.pdfConFotos(d, `${archivo}.pdf`, (hechas, total) => {
           boton.textContent = `Bajando fotos y firmas ${hechas}/${total}…`;
         });
         boton.textContent = 'Armando el PDF…';
@@ -1410,6 +1411,9 @@ const InformeEncomiendas = {
       } else {
         avisoEnPanel('Informe listo.', 'ok');
       }
+      // Con el PDF ya descargado, ofrecer borrar las fotos de las entregadas
+      // que quedaron dentro (el mismo botón de la pestaña Paquetes).
+      if (idsConFotoEnPdf) InformeEncomiendas.ofrecerBorrarFotos(d, idsConFotoEnPdf);
     } catch (e) {
       console.error(e);
       avisoEnPanel(e.message || 'No se pudo generar.', 'err');
@@ -1635,6 +1639,46 @@ const InformeEncomiendas = {
 
     dibujarPiePdf(doc);
     doc.save(nombreArchivo);
+
+    // Ids cuya foto quedó de verdad dentro del PDF (las que no se pudieron
+    // bajar no están en el papel y no se deben borrar).
+    return lista.filter((f) => imagenes.get(f.id)?.foto).map((f) => f.id);
+  },
+
+  /**
+   * Después de descargar el PDF con fotos: aviso + botón para borrar las
+   * fotos de las encomiendas ENTREGADAS que salieron en el PDF. Usa la misma
+   * confirmación (escribir BORRAR) y la misma función del servidor que la
+   * pestaña Paquetes. Solo administrador; las pendientes nunca se ofrecen.
+   */
+  ofrecerBorrarFotos(d, idsConFotoEnPdf) {
+    document.getElementById('avisoBorrarFotosInforme')?.remove();
+    if (estado.perfil?.rol !== 'administrador') return;
+    const enPdf = new Set(idsConFotoEnPdf);
+    const unicas = new Map();
+    d.entregadas.forEach((f) => {
+      if (f.estado === 'entregado' && !f.fotos_borradas_en && enPdf.has(f.id)) unicas.set(f.id, f);
+    });
+    const candidatas = [...unicas.values()];
+    if (candidatas.length === 0) return;
+
+    const instalaciones = [...new Set(candidatas.map((f) => f.condominio_nombre))];
+    estado.fotosParaBorrar = { ids: candidatas.map((f) => f.id), instalaciones };
+    const n = candidatas.length;
+    const cont = document.getElementById('informePanelContenido');
+    if (!cont) return;
+    const caja = document.createElement('div');
+    caja.id = 'avisoBorrarFotosInforme';
+    caja.className = 'aviso-borrar-fotos';
+    caja.style.marginTop = '12px';
+    caja.innerHTML = `
+      <span>El PDF incluye las fotos de ${n} ${n === 1 ? 'encomienda entregada' : 'encomiendas entregadas'}
+      (${escapar(instalaciones.join(', '))}). Cuando lo tengas guardado, podés borrar esas
+      fotos para liberar espacio. Las firmas y el registro quedan.</span>
+      <button class="btn-borrar-fotos" id="btnBorrarFotosInforme">🗑 Ya guardé el PDF — borrar esas fotos</button>`;
+    cont.appendChild(caja);
+    document.getElementById('btnBorrarFotosInforme')
+      .addEventListener('click', pedirConfirmacionBorrarFotos);
   },
 
   async excel(d, nombreArchivo) {
