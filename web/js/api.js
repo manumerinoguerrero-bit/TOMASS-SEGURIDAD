@@ -106,6 +106,29 @@ const api = {
     return { filas, posibleIncompleto };
   },
 
+  // ----- Chat por instalación (migración 52) -----
+  async chatLeer(condominioId, limite = 100) {
+    const { data, error } = await supabaseClient.rpc('chat_leer', {
+      p_condominio_id: condominioId,
+      p_limite: limite,
+    });
+    if (error) throw error;
+    return (data || []).slice().reverse(); // del más viejo al más nuevo
+  },
+
+  async chatEnviar(condominioId, texto) {
+    const { error } = await supabaseClient.rpc('chat_enviar', {
+      p_condominio_id: condominioId,
+      p_texto: texto,
+    });
+    if (error) throw error;
+  },
+
+  async chatBorrar(id) {
+    const { error } = await supabaseClient.rpc('chat_borrar', { p_mensaje_id: id });
+    if (error) throw error;
+  },
+
   async guardiasDeTurno({ condominioId }) {
     const { data, error } = await supabaseClient.rpc('web_guardias_de_turno', {
       p_condominio_id: condominioId || null,

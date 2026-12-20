@@ -18,6 +18,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 
 import '../../config/tema.dart';
@@ -26,6 +27,7 @@ import '../../estado/proveedores_guardia.dart';
 import '../../modelos/modelos.dart';
 import '../../nucleo/errores.dart';
 import '../../nucleo/formato.dart';
+import '../../navegacion/rutas.dart';
 import '../../nucleo/version_app.dart';
 import '../../servicios/rastreador_guardia.dart';
 import '../comunes/componentes.dart';
@@ -60,6 +62,11 @@ class PantallaPanel extends ConsumerWidget {
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.chat_bubble_outline_rounded),
+            tooltip: 'Chat de la instalación',
+            onPressed: () => context.push(Rutas.chat),
+          ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Actualizar',

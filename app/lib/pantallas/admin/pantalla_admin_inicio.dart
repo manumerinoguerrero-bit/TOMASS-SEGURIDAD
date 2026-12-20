@@ -102,6 +102,14 @@ class PantallaAdminInicio extends ConsumerWidget {
                 ),
 
               _Acceso(
+                icono: Icons.chat_bubble_rounded,
+                titulo: 'Chat con los guardias',
+                detalle: 'Mensajes con los guardias y el cliente de '
+                    'cada instalación',
+                alTocar: () => context.push(Rutas.chat),
+              ),
+
+              _Acceso(
                 icono: Icons.map_rounded,
                 titulo: 'Mapa en vivo',
                 detalle:
