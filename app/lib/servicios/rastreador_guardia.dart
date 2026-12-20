@@ -181,11 +181,11 @@ class RastreadorGuardia with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState estadoApp) {
+  void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!activo || _cancelado) return;
-    if (estadoApp == AppLifecycleState.paused) {
+    if (state == AppLifecycleState.paused) {
       _anotar('segundo_plano');
-    } else if (estadoApp == AppLifecycleState.resumed) {
+    } else if (state == AppLifecycleState.resumed) {
       _anotar('primer_plano');
       unawaited(_enviarEventos());
     }
