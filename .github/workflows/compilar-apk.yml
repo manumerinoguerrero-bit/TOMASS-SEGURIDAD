@@ -135,7 +135,13 @@ jobs:
       #     pruebas como fallback) — ver android/app/build.gradle.kts.
       - name: Compilar el APK
         working-directory: app
-        run: flutter build apk --release
+        # APK_NUMERO es el mismo número que lleva el release ("APK #155"): la
+        # app lo muestra y se lo informa al servidor para saber qué versión
+        # tiene cada teléfono.
+        run: >
+          flutter build apk --release
+          --dart-define=APK_NUMERO=${{ github.run_number }}
+          --build-number=${{ github.run_number }}
 
       # 7 · Renombrar el APK con la fecha y el commit, y armar el título
       #     del release limitado a 200 chars (GitHub tope los 256).

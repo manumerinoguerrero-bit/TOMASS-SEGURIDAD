@@ -219,6 +219,24 @@ const api = {
     return data || [];
   },
 
+  /// Qué APK, modelo y Android tiene cada guardia (migración 51).
+  async versionesDeApp() {
+    const { data, error } = await supabaseClient.rpc('web_versiones_de_app');
+    if (error) throw error;
+    return data || [];
+  },
+
+  /// Eventos que anotó la app del guardia durante el turno (segundo plano,
+  /// sin internet, posiciones descartadas…). Migración 51. Si todavía no está
+  /// aplicada, devuelve [] y el informe sale igual, sin explicar los huecos.
+  async eventosRastreoTurno(turnoId) {
+    const { data, error } = await supabaseClient.rpc('web_eventos_rastreo_turno', {
+      p_turno_id: turnoId,
+    });
+    if (error) return [];
+    return data || [];
+  },
+
   async resumenDelPeriodo({ desde, hasta, condominioId = null }) {
     const { data, error } = await supabaseClient.rpc('web_resumen_del_periodo', {
       p_desde: desde,

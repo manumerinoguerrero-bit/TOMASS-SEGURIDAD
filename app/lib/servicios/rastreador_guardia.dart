@@ -27,9 +27,12 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart'
+    show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 
+import '../nucleo/version_app.dart';
 import 'servicio_guardia.dart';
 
 /// Estado del rastreador visto desde el UI.
@@ -50,7 +53,7 @@ class _MuestraPendiente {
   final DateTime tomadaEn;
 }
 
-class RastreadorGuardia {
+class RastreadorGuardia with WidgetsBindingObserver {
   RastreadorGuardia(this._servicio);
 
   final ServicioGuardia _servicio;
@@ -68,6 +71,24 @@ class RastreadorGuardia {
   DateTime? _ultimoEnvioExitoso;
   DateTime? _ultimoIntentoDeEnvio;
   DateTime? _ultimaPosicionDelStream;
+
+  // --------------------------------------------------------------------------
+  // REGISTRO DE POR QUÉ SE CORTA EL GPS
+  // --------------------------------------------------------------------------
+  // Eventos sueltos (no posiciones) que se mandan al servidor para que el
+  // panel explique cada hueco del recorrido. Viven en memoria y se reintentan;
+  // si Android mata la app se pierden, pero entonces el "inicio_rastreo" que
+  // aparece horas después de abrir el turno ya delata el reinicio.
+  final _eventos = <Map<String, dynamic>>[];
+  static const _maxEventos = 100;
+  int _descartadosPrecision = 0;
+  double _peorPrecision = 0;
+  int _descartadosViejos = 0;
+  DateTime? _ultimoVolcado;
+  bool _volcandoEventos = false;
+  bool? _ubicacionEncendida;
+  bool _sinRedAnotada = false;
+  DateTime? _ultimoAvisoSilencio;
 
   final _pendientes = <_MuestraPendiente>[];
   static const _maxPendientes = 240; // 12 h a una muestra cada 3 min
@@ -98,6 +119,77 @@ class RastreadorGuardia {
 
   /// Tope de tiempo en modo ronda, por si queda una ronda sin cerrar.
   static const _topeModoRonda = Duration(hours: 2);
+
+  // --- registro de eventos --------------------------------------------------
+
+  void _anotar(String tipo, [Map<String, dynamic>? detalle]) {
+    if (_eventos.length >= _maxEventos) _eventos.removeAt(0);
+    _eventos.add({
+      'tipo': tipo,
+      'cuando': DateTime.now().toUtc().toIso8601String(),
+      'detalle': detalle ?? <String, dynamic>{},
+    });
+  }
+
+  /// Convierte los contadores de posiciones descartadas en eventos.
+  void _volcarContadores() {
+    if (_descartadosPrecision > 0) {
+      _anotar('fix_descartado_precision', {
+        'cantidad': _descartadosPrecision,
+        'peor_precision_m': _peorPrecision.round(),
+      });
+    }
+    if (_descartadosViejos > 0) {
+      _anotar('fix_descartado_viejo', {'cantidad': _descartadosViejos});
+    }
+    _descartadosPrecision = 0;
+    _peorPrecision = 0;
+    _descartadosViejos = 0;
+  }
+
+  Future<void> _enviarEventos() async {
+    if (_volcandoEventos || _eventos.isEmpty || _cancelado) return;
+    _volcandoEventos = true;
+    try {
+      final lote = List<Map<String, dynamic>>.from(_eventos);
+      final llego = await _servicio.registrarEventosRastreo(lote);
+      if (llego) {
+        final n = lote.length < _eventos.length ? lote.length : _eventos.length;
+        _eventos.removeRange(0, n);
+      }
+    } finally {
+      _volcandoEventos = false;
+    }
+  }
+
+  /// Foto de cómo está configurado el teléfono al arrancar el rastreo.
+  Future<void> _anotarEstadoInicial() async {
+    final d = <String, dynamic>{};
+    try {
+      if (Platform.isAndroid) {
+        d['bateria_sin_restricciones'] =
+            await ph.Permission.ignoreBatteryOptimizations.isGranted;
+        d['ubicacion_siempre'] = await ph.Permission.locationAlways.isGranted;
+        d['notificaciones'] = await ph.Permission.notification.isGranted;
+      }
+      d['gps_encendido'] = await Geolocator.isLocationServiceEnabled();
+    } catch (_) {
+      // Es solo diagnóstico: si falla, anotamos lo que haya.
+    }
+    d['apk'] = kApkNumero;
+    _anotar('inicio_rastreo', d);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState estadoApp) {
+    if (!activo || _cancelado) return;
+    if (estadoApp == AppLifecycleState.paused) {
+      _anotar('segundo_plano');
+    } else if (estadoApp == AppLifecycleState.resumed) {
+      _anotar('primer_plano');
+      unawaited(_enviarEventos());
+    }
+  }
 
   bool get activo => _watchdog != null;
   ModoRastreo get modo => _modo;
@@ -157,6 +249,9 @@ class RastreadorGuardia {
       if (_cancelado) return;
 
       estado.value = EstadoRastreador.esperandoPrimera;
+      WidgetsBinding.instance.removeObserver(this);
+      WidgetsBinding.instance.addObserver(this);
+      await _anotarEstadoInicial();
       await _suscribir();
       if (_cancelado) {
         detener();
@@ -240,6 +335,24 @@ class RastreadorGuardia {
     if (_cancelado) return;
     final ahora = DateTime.now();
 
+    // Registro: GPS del teléfono apagado/encendido, y volcado cada 10 min.
+    try {
+      final encendida = await Geolocator.isLocationServiceEnabled();
+      if (_ubicacionEncendida != null && _ubicacionEncendida != encendida) {
+        _anotar(encendida ? 'ubicacion_encendida' : 'ubicacion_apagada');
+      }
+      _ubicacionEncendida = encendida;
+    } catch (_) {
+      // Solo diagnóstico: si falla la consulta, no pasa nada.
+    }
+    final ultimoVolcado = _ultimoVolcado;
+    if (ultimoVolcado == null ||
+        ahora.difference(ultimoVolcado) >= const Duration(minutes: 10)) {
+      _ultimoVolcado = ahora;
+      _volcarContadores();
+      unawaited(_enviarEventos());
+    }
+
     // Freno de batería: una ronda olvidada no puede dejar el GPS a 3 s.
     final desde = _modoRondaDesde;
     if (_modo == ModoRastreo.ronda &&
@@ -259,15 +372,25 @@ class RastreadorGuardia {
     if (ultimaPosicion != null && silencio < _umbralWatchdog) return;
 
     // El stream está mudo (o todavía no dio la primera): pedimos un fix.
-    await pedirPosicionAhora(
+    final fix = await pedirPosicionAhora(
       precision: _modo == ModoRastreo.ronda
           ? LocationAccuracy.high
           : LocationAccuracy.medium,
       espera: const Duration(seconds: 25),
     );
-
-    // Mudo hace demasiado: lo damos por muerto y lo abrimos de nuevo.
-    if (silencio > const Duration(minutes: 10)) await _suscribir();
+    // Mudo hace demasiado: lo damos por muerto y lo abrimos de nuevo. Se anota
+    // una vez cada 10 min, no en cada vuelta del watchdog (cada 30 s).
+    if (silencio > const Duration(minutes: 10)) {
+      final aviso = _ultimoAvisoSilencio;
+      if (aviso == null || ahora.difference(aviso) >= const Duration(minutes: 10)) {
+        _ultimoAvisoSilencio = ahora;
+        if (fix == null) {
+          _anotar('sin_posicion', {'silencio_min': silencio.inMinutes});
+        }
+        _anotar('stream_reabierto', {'silencio_min': silencio.inMinutes});
+      }
+      await _suscribir();
+    }
   }
 
   /// Pide un fix a demanda (botón "Refrescar GPS" y watchdog). Devuelve
@@ -305,6 +428,15 @@ class RastreadorGuardia {
     _ultimoIntentoDeEnvio = null;
     _ultimaPosicionDelStream = null;
     _pendientes.clear();
+    WidgetsBinding.instance.removeObserver(this);
+    _eventos.clear();
+    _descartadosPrecision = 0;
+    _peorPrecision = 0;
+    _descartadosViejos = 0;
+    _ultimoVolcado = null;
+    _ubicacionEncendida = null;
+    _sinRedAnotada = false;
+    _ultimoAvisoSilencio = null;
     ultimaPosicion = null;
     ultimoEnvio.value = null;
     gpsSimulado.value = false;
@@ -315,7 +447,10 @@ class RastreadorGuardia {
     if (_cancelado) return;
 
     // Fix viejo (caché del sistema): no sirve ni para el mapa ni para marcar.
-    if (DateTime.now().difference(p.timestamp).abs() > _edadMaxima) return;
+    if (DateTime.now().difference(p.timestamp).abs() > _edadMaxima) {
+      _descartadosViejos++;
+      return;
+    }
 
     if (gpsSimulado.value != p.isMocked) gpsSimulado.value = p.isMocked;
 
@@ -323,7 +458,11 @@ class RastreadorGuardia {
     if (!_posicionesCtrl.isClosed) _posicionesCtrl.add(p);
 
     // De acá para abajo es el guardado en la base.
-    if (p.accuracy > _precisionMaximaParaGuardar) return;
+    if (p.accuracy > _precisionMaximaParaGuardar) {
+      _descartadosPrecision++;
+      if (p.accuracy > _peorPrecision) _peorPrecision = p.accuracy;
+      return;
+    }
 
     final ahora = DateTime.now();
     final ultimoIntento = _ultimoIntentoDeEnvio;
@@ -346,8 +485,17 @@ class RastreadorGuardia {
         _ultimoEnvioExitoso = cuando;
         ultimoEnvio.value = cuando;
         estado.value = EstadoRastreador.activo;
+        if (_sinRedAnotada) {
+          _sinRedAnotada = false;
+          _anotar('red_recuperada', {'en_espera': _pendientes.length});
+        }
         await _vaciarPendientes();
+        unawaited(_enviarEventos());
       } else {
+        if (!_sinRedAnotada) {
+          _sinRedAnotada = true;
+          _anotar('sin_red');
+        }
         // Sin red: la guardamos con su hora para mandarla después. El estado
         // NO pasa a activo; evaluarDemora() lo llevará a "demorado".
         if (_pendientes.length >= _maxPendientes) _pendientes.removeAt(0);

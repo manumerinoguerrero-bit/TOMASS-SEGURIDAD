@@ -15,6 +15,8 @@
 //   lo único que se lo dice. Por eso se pinta rojo y no naranja.
 // ============================================================================
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,6 +50,8 @@ class _EstadoContenedorGuardia extends ConsumerState<ContenedorGuardia>
     // rastreador se enciende SOLO cuando hay turno abierto (escucha
     // miTurnoProvider) y se apaga automáticamente cuando se cierra.
     ref.read(rastreadorGuardiaProvider);
+    // Le avisamos al servidor qué APK tiene este teléfono (informativo).
+    unawaited(ref.read(servicioGuardiaProvider).registrarVersionApp());
     // El vigilante de geocercas también vive acá, a nivel del shell, para que
     // la auto-marca de rondas siga funcionando aunque el guardia esté en otra
     // pestaña o con la pantalla apagada.
