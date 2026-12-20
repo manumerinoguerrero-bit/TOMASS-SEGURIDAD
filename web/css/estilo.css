@@ -901,3 +901,6 @@ h1, h2, h3 { margin: 0; }
 .chat-sticker { text-align: center; }
 .chat-sticker-emoji { font-size: 52px; line-height: 1.1; }
 .chat-sticker-frase { font-size: 13px; font-weight: 700; }
+.chat-reacs { display: flex; gap: 6px; margin-top: 4px; }
+.chat-reac { border: 0; border-radius: 12px; padding: 2px 9px; font-size: 13px; cursor: pointer; background: rgba(255,255,255,.08); color: inherit; }
+.chat-reac.mia { background: rgba(201,162,78,.4); outline: 1px solid #e5c988; }

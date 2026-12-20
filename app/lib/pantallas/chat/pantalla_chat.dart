@@ -518,6 +518,31 @@ class _Burbuja extends ConsumerWidget {
                   else
                     Text(mensaje.texto ?? '',
                         style: TextStyle(color: tinta, fontSize: 15)),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final e in const ['👍', '✅'])
+                        _FichaReaccion(
+                          emoji: e,
+                          cuantos: mensaje.reacciones[e] ?? 0,
+                          mia: mensaje.misReacciones.contains(e),
+                          alTocar: () async {
+                            try {
+                              await ref
+                                  .read(servicioChatProvider)
+                                  .reaccionar(mensaje.id, e);
+                            } catch (_) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                        content: Text(
+                                            'No se pudo reaccionar.')));
+                              }
+                            }
+                          },
+                        ),
+                    ],
+                  ),
                   Align(
                     alignment: Alignment.bottomRight,
                     child: Text(Formato.hora(mensaje.creadoEn),
@@ -653,6 +678,45 @@ class _StickerChat extends StatelessWidget {
               style: const TextStyle(
                   color: _textoClaro, fontSize: 14, fontWeight: FontWeight.w700)),
       ],
+    );
+  }
+}
+
+/// Botoncito de reacción: muestra el emoji y cuántos reaccionaron.
+class _FichaReaccion extends StatelessWidget {
+  const _FichaReaccion({
+    required this.emoji,
+    required this.cuantos,
+    required this.mia,
+    required this.alTocar,
+  });
+
+  final String emoji;
+  final int cuantos;
+  final bool mia;
+  final VoidCallback alTocar;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: alTocar,
+      child: Container(
+        margin: const EdgeInsets.only(top: 4, right: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: mia
+              ? Colores.dorado.withValues(alpha: 0.35)
+              : Colors.white.withValues(alpha: cuantos > 0 ? 0.14 : 0.05),
+          borderRadius: BorderRadius.circular(12),
+          border: mia ? Border.all(color: Colores.doradoClaro) : null,
+        ),
+        child: Text(
+          cuantos > 0 ? '$emoji $cuantos' : emoji,
+          style: TextStyle(
+              fontSize: 13,
+              color: _textoClaro.withValues(alpha: cuantos > 0 ? 1 : 0.5)),
+        ),
+      ),
     );
   }
 }
