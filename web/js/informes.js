@@ -1160,8 +1160,15 @@ const InformePaquetesAtrasados = {
       // Rango opcional por fecha y hora de recepción (en el navegador).
       const fd = document.getElementById('paDesde').value;
       const fh = document.getElementById('paHasta').value;
+      if ((document.getElementById('paHoraDesde').value && !fd) ||
+          (document.getElementById('paHoraHasta').value && !fh)) {
+        throw new Error('Si pones una hora, elige también la fecha correspondiente.');
+      }
       const desdeR = fd ? new Date(`${fd}T${document.getElementById('paHoraDesde').value || '00:00'}:00`) : null;
       const hastaR = fh ? new Date(`${fh}T${document.getElementById('paHoraHasta').value || '23:59'}:59`) : null;
+      if (desdeR && hastaR && desdeR > hastaR) {
+        throw new Error('La fecha "desde" es posterior a la fecha "hasta".');
+      }
       const filas = todas.filter((f) => {
         const t = new Date(f.recibido_en);
         return (!desdeR || t >= desdeR) && (!hastaR || t <= hastaR);
