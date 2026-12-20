@@ -17,12 +17,14 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/entorno.dart';
 import '../modelos/admin.dart';
 import '../modelos/modelos.dart';
 import '../nucleo/errores.dart';
+import '../nucleo/version_app.dart';
 import 'cola_offline.dart';
 import 'servicio_fotos.dart';
 
@@ -670,6 +672,32 @@ class ServicioGuardia {
       return true;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Le dice al servidor qué APK, modelo y Android tiene este teléfono, para
+  /// que el panel muestre qué versión tiene cada guardia. Nunca lanza.
+  Future<void> registrarVersionApp() async {
+    try {
+      var modelo = 'desconocido';
+      var sistema = '';
+      final info = DeviceInfoPlugin();
+      if (Platform.isAndroid) {
+        final a = await info.androidInfo;
+        modelo = '${a.manufacturer} ${a.model}';
+        sistema = 'Android ${a.version.release}';
+      } else if (Platform.isIOS) {
+        final i = await info.iosInfo;
+        modelo = i.utsname.machine;
+        sistema = 'iOS ${i.systemVersion}';
+      }
+      await _supabase.rpc('registrar_version_app', params: {
+        'p_apk': kApkNumero,
+        'p_modelo': modelo,
+        'p_sistema': sistema,
+      }).timeout(const Duration(seconds: 8));
+    } catch (_) {
+      // Es solo informativo: si falla, se reintenta la próxima vez que abra.
     }
   }
 

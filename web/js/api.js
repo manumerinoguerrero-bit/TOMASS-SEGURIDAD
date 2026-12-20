@@ -219,6 +219,13 @@ const api = {
     return data || [];
   },
 
+  /// Qué APK, modelo y Android tiene cada guardia (migración 51).
+  async versionesDeApp() {
+    const { data, error } = await supabaseClient.rpc('web_versiones_de_app');
+    if (error) throw error;
+    return data || [];
+  },
+
   /// Eventos que anotó la app del guardia durante el turno (segundo plano,
   /// sin internet, posiciones descartadas…). Migración 51. Si todavía no está
   /// aplicada, devuelve [] y el informe sale igual, sin explicar los huecos.

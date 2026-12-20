@@ -124,3 +124,62 @@ grant  execute on function public.web_eventos_rastreo_turno(uuid) to authenticat
 
 -- Prueba rápida (como admin, con un turno real):
 --   select * from public.web_eventos_rastreo_turno('<id del turno>');
+
+-- ============================================================================
+-- VERSIÓN DE LA APP EN CADA TELÉFONO
+-- ============================================================================
+-- Cada guardia manda, al abrir la app, qué APK tiene instalado (el número que
+-- aparece en "APK #155" de GitHub), el modelo y la versión de Android. Se
+-- guarda lo último que informó. El panel lo lista en Informes → Versión de la
+-- app por guardia.
+-- ============================================================================
+
+alter table public.usuarios
+  add column if not exists app_apk       text,
+  add column if not exists app_modelo    text,
+  add column if not exists app_sistema   text,
+  add column if not exists app_visto_en  timestamptz;
+
+create or replace function public.registrar_version_app(
+  p_apk text, p_modelo text, p_sistema text)
+returns void
+language plpgsql security definer
+set search_path to 'public', 'pg_temp'
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Sin sesión activa.' using errcode = 'insufficient_privilege';
+  end if;
+  update public.usuarios
+     set app_apk      = left(p_apk, 20),
+         app_modelo   = left(p_modelo, 80),
+         app_sistema  = left(p_sistema, 40),
+         app_visto_en = now()
+   where id = auth.uid();
+end;
+$$;
+
+revoke all on function public.registrar_version_app(text, text, text) from public, anon;
+grant execute on function public.registrar_version_app(text, text, text) to authenticated;
+
+-- Panel: guardias que han trabajado en mis instalaciones y su versión.
+create or replace function public.web_versiones_de_app()
+returns table(guardia_id uuid, guardia_nombre text, apk text, modelo text,
+              sistema text, visto_en timestamptz)
+language sql stable security definer
+set search_path to 'public', 'pg_temp'
+as $function$
+  select u.id, u.nombre_completo::text, u.app_apk, u.app_modelo,
+         u.app_sistema, u.app_visto_en
+    from public.usuarios u
+   where public.es_admin_o_mandante()
+     and u.rol = 'guardia'
+     and exists (select 1 from public.turnos t
+                  where t.guardia_id = u.id
+                    and t.condominio_id in (select id from public.mis_instalaciones())
+                    and t.inicio > now() - interval '60 days')
+   order by u.nombre_completo;
+$function$;
+
+revoke execute on function public.web_versiones_de_app() from public, anon;
+grant  execute on function public.web_versiones_de_app() to authenticated;

@@ -26,6 +26,7 @@ import '../../estado/proveedores_guardia.dart';
 import '../../modelos/modelos.dart';
 import '../../nucleo/errores.dart';
 import '../../nucleo/formato.dart';
+import '../../nucleo/version_app.dart';
 import '../../servicios/rastreador_guardia.dart';
 import '../comunes/componentes.dart';
 import 'acciones_de_turno.dart';
@@ -137,6 +138,15 @@ class PantallaPanel extends ConsumerWidget {
             const SizedBox(height: 9),
             const _UltimosAccesos(),
 
+            const SizedBox(height: 18),
+            // Versión instalada: sirve para saber si el guardia ya tiene la
+            // actualización más nueva.
+            Center(
+              child: Text(
+                'Versión: $etiquetaVersionApp',
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+            ),
             const SizedBox(height: 26),
           ],
         ),

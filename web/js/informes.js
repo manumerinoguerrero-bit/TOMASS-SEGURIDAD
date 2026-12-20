@@ -671,6 +671,49 @@ function huecosDelRecorrido(puntos, eventos, inicioTurno) {
     .sort((x, y) => x.desde - y.desde);
 }
 
+// --------------------------------------------------------------------------
+// VERSIÓN DE LA APP POR GUARDIA (solo en pantalla)
+// --------------------------------------------------------------------------
+
+const InformeVersionesApp = {
+  nombre: 'Versión de la app por guardia',
+
+  async render() {
+    const cont = document.getElementById('informePanelContenido');
+    cont.innerHTML = `
+      <h2 style="margin-top:0">Versión de la app por guardia</h2>
+      <p style="color:var(--texto-suave);font-size:13px;margin-top:0">
+        La última versión que informó cada teléfono al abrir la app. El número
+        es el mismo de "APK #N" en GitHub. Verde = la más nueva.
+      </p>
+      <div id="vaTabla"><em>Cargando…</em></div>`;
+    const div = document.getElementById('vaTabla');
+    try {
+      const filas = await api.versionesDeApp();
+      if (!filas.length) { div.innerHTML = '<em>No hay guardias con turnos en los últimos 60 días.</em>'; return; }
+      const nums = filas.map((f) => parseInt(f.apk, 10)).filter((n) => !isNaN(n));
+      const maxima = nums.length ? Math.max(...nums) : null;
+      div.innerHTML = `<table class="tabla" style="width:100%;font-size:12.5px">
+        <thead><tr><th>Guardia</th><th>Versión</th><th>Teléfono</th><th>Android</th><th>Última vez que abrió la app</th></tr></thead>
+        <tbody>${filas.map((f) => {
+          const n = parseInt(f.apk, 10);
+          const al_dia = maxima !== null && n === maxima;
+          const rotulo = f.apk ? `APK #${escapar(f.apk)}` : 'Sin informar (versión antigua)';
+          return `<tr>
+            <td>${escapar(f.guardia_nombre)}</td>
+            <td><span class="chip ${al_dia ? 'chip-estado-resuelto' : ''}">${rotulo}</span></td>
+            <td>${escapar(f.modelo || '—')}</td>
+            <td>${escapar(f.sistema || '—')}</td>
+            <td>${f.visto_en ? fmtFechaHora(f.visto_en) : '—'}</td>
+          </tr>`;
+        }).join('')}</tbody></table>`;
+    } catch (e) {
+      console.error(e);
+      div.innerHTML = '<em>No se pudo cargar. ¿Está aplicada la migración 51?</em>';
+    }
+  },
+};
+
 const InformeRecorridoTurno = {
   nombre: 'Mapa de recorrido del turno',
 
@@ -1728,6 +1771,7 @@ const Informes = {
   'rondas':              InformeRondas,
   'resumen-mensual':     InformeResumenMensual,
   'recorrido-turno':     InformeRecorridoTurno,
+  'versiones-app':       InformeVersionesApp,
   'novedades-pdf':       InformeNovedades,
   'movimientos':         InformeMovimientos,
   'paquetes-atrasados':  InformePaquetesAtrasados,

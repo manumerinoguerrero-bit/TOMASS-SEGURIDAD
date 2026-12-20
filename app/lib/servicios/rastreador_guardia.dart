@@ -32,6 +32,7 @@ import 'package:flutter/widgets.dart'
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 
+import '../nucleo/version_app.dart';
 import 'servicio_guardia.dart';
 
 /// Estado del rastreador visto desde el UI.
@@ -175,6 +176,7 @@ class RastreadorGuardia with WidgetsBindingObserver {
     } catch (_) {
       // Es solo diagnóstico: si falla, anotamos lo que haya.
     }
+    d['apk'] = kApkNumero;
     _anotar('inicio_rastreo', d);
   }
 
