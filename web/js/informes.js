@@ -999,11 +999,25 @@ const InformeMovimientos = {
         Entradas y salidas de personas y vehículos registradas por los guardias.
       </p>
       <div class="informe-filtros">
+        <label>Instalación
+          <select id="mvCondo">
+            ${instalacionesAccesibles().length > 1
+              ? `<option value="">Todas mis instalaciones</option>` : ''}
+            ${instalacionesAccesibles().map((c) =>
+              `<option value="${c.id}"${c.id === estado.condominioFiltro ? ' selected' : ''}>${escapar(c.nombre)}</option>`).join('')}
+          </select>
+        </label>
         <label>Desde
           <input type="date" id="mvDesde" value="${haceDiasIso(7)}">
         </label>
+        <label>Hora desde
+          <input type="time" id="mvHoraDesde" title="Vacío = desde las 00:00">
+        </label>
         <label>Hasta
           <input type="date" id="mvHasta" value="${hoyIso()}">
+        </label>
+        <label>Hora hasta
+          <input type="time" id="mvHoraHasta" title="Vacío = hasta las 23:59">
         </label>
       </div>
       <div class="informe-botones">
@@ -1020,9 +1034,16 @@ const InformeMovimientos = {
     try {
       const desdeStr = document.getElementById('mvDesde').value;
       const hastaStr = document.getElementById('mvHasta').value;
-      const { desde, hasta } = rangoAConsulta(desdeStr, hastaStr);
+      const { desde, hasta } = rangoAConsulta(
+        desdeStr, hastaStr,
+        document.getElementById('mvHoraDesde').value,
+        document.getElementById('mvHoraHasta').value);
+      const condoSel = document.getElementById('mvCondo');
+      const condoId = condoSel.value || null;
+      const condoNombre = condoId
+        ? condoSel.options[condoSel.selectedIndex].text : 'Todas mis instalaciones';
       const filas = await api.ingresos({
-        desde, hasta, condominioId: estado.condominioFiltro,
+        desde, hasta, condominioId: condoId,
       });
       if (filas.length === 0) throw new Error('No hay movimientos en ese período.');
 
@@ -1030,10 +1051,10 @@ const InformeMovimientos = {
       await asegurarEscudo();
       const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
       dibujarCabeceraPdf(doc, 'Movimientos de acceso',
-        `${nombreCondominioActual()} · Del ${fmtFecha(desde)} al ${fmtFecha(hasta)} · ${filas.length} registros`);
+        `${condoNombre} · Del ${fmtFechaHora(desde)} al ${fmtFechaHora(hasta)} · ${filas.length} registros`);
       doc.autoTable({
         startY: 44,
-        head: [['Fecha', 'Instalación', 'Persona', 'Tipo', 'Sentido', 'Unidad', 'Autorizó', 'Guardia']],
+        head: [['Fecha y hora', 'Instalación', 'Persona', 'Tipo', 'Sentido', 'Unidad', 'Autorizó', 'Guardia']],
         body: filas.map((f) => [
           fmtFechaHora(f.ocurrido_en), f.condominio_nombre || '',
           f.nombre || '', f.tipo_acceso || '', f.sentido || '',
