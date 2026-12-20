@@ -638,6 +638,18 @@ function iniciarChat() {
     .map((i) => `<option value="${escapar(i.id)}">${escapar(i.nombre)}</option>`)
     .join('');
   sel.addEventListener('change', () => abrirSalaChat(sel.value));
+  const barra = document.getElementById('chatStickers');
+  barra.innerHTML = STICKERS_WEB.map(([e, t], k) =>
+    `<button type="button" class="chat-sticker-btn" data-k="${k}" title="${escapar(t)}">${e}</button>`).join('');
+  barra.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('.chat-sticker-btn');
+    if (!b || !chat.sala) return;
+    const [e, t] = STICKERS_WEB[Number(b.dataset.k)];
+    try {
+      await api.chatEnviar(chat.sala, `::sticker::${e} ${t}`);
+      await cargarMensajesChat();
+    } catch (err) { alert('No se pudo enviar: ' + (err.message || err)); }
+  });
   document.getElementById('chatForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const caja = document.getElementById('chatTexto');
@@ -693,6 +705,21 @@ function abrirSalaChat(condominioId) {
   }, 20000);
 }
 
+// Los stickers viajan como texto con la marca ::sticker:: al principio.
+const STICKERS_WEB = [
+  ['👍', 'Recibido'], ['✅', 'Ronda OK'], ['🟢', 'Sin novedad'],
+  ['🕔', 'Llego en 5 min'], ['🚨', 'Necesito apoyo'],
+  ['📦', 'Llegó encomienda'], ['🚗', 'Vehículo en portería'], ['🙏', 'Gracias'],
+];
+
+function stickerHtml(texto) {
+  const i = texto.indexOf(' ');
+  const emoji = i < 0 ? texto : texto.slice(0, i);
+  const frase = i < 0 ? '' : texto.slice(i + 1);
+  return `<div class="chat-sticker"><div class="chat-sticker-emoji">${escapar(emoji)}</div>` +
+    `<div class="chat-sticker-frase">${escapar(frase)}</div></div>`;
+}
+
 function cerrarSalaChat() {
   if (chat.canal) supabaseClient.removeChannel(chat.canal);
   if (chat.timer) clearInterval(chat.timer);
@@ -735,7 +762,9 @@ async function cargarMensajesChat() {
             ? `<div class="chat-adjunto" data-tipo="foto" data-ruta="${escapar(m.foto_ruta)}">Cargando foto…</div>`
             : m.tipo === 'audio'
               ? `<div class="chat-adjunto" data-tipo="audio" data-ruta="${escapar(m.audio_ruta)}">Cargando audio…</div>`
-              : `<div class="chat-texto">${escapar(m.texto || '')}</div>`}
+              : (m.texto || '').startsWith('::sticker::')
+                ? stickerHtml(m.texto.slice(11))
+                : `<div class="chat-texto">${escapar(m.texto || '')}</div>`}
           <div class="chat-hora">${hora} ${borrar}</div>
         </div>`;
     }).join('');

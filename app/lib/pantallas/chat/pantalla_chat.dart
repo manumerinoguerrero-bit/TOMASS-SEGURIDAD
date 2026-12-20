@@ -28,6 +28,21 @@ const _burbujaAjena = Color(0xFF1F2A44);
 const _burbujaMia = Color(0xFF2A5AB0);
 const _textoClaro = Color(0xFFE8ECF4);
 
+/// Los stickers viajan como texto con esta marca al principio (no hace falta
+/// tocar la base de datos). Al mostrarlos se dibujan grandes, sin la marca.
+const _marcaSticker = '::sticker::';
+
+const _stickers = <(String, String)>[
+  ('👍', 'Recibido'),
+  ('✅', 'Ronda OK'),
+  ('🟢', 'Sin novedad'),
+  ('🕔', 'Llego en 5 min'),
+  ('🚨', 'Necesito apoyo'),
+  ('📦', 'Llegó encomienda'),
+  ('🚗', 'Vehículo en portería'),
+  ('🙏', 'Gracias'),
+];
+
 final servicioChatProvider = Provider<ServicioChat>(
   (ref) => ServicioChat(ref.watch(supabaseProvider)),
 );
@@ -111,6 +126,62 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
     } finally {
       if (mounted) setState(() => _enviando = false);
     }
+  }
+
+  Future<void> _mandarSticker(String sala, (String, String) sticker) async {
+    if (_enviando) return;
+    setState(() => _enviando = true);
+    try {
+      await ref
+          .read(servicioChatProvider)
+          .enviarTexto(sala, '$_marcaSticker${sticker.$1} ${sticker.$2}');
+    } catch (falla) {
+      _avisar(falla, 'No se pudo enviar el sticker.');
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  void _elegirSticker(String sala) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _burbujaAjena,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final st in _stickers)
+                InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () {
+                    Navigator.pop(c);
+                    _mandarSticker(sala, st);
+                  },
+                  child: Container(
+                    width: 92,
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      color: _fondo,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Column(children: [
+                      Text(st.$1, style: const TextStyle(fontSize: 34)),
+                      const SizedBox(height: 4),
+                      Text(st.$2,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                              color: _textoClaro, fontSize: 11.5)),
+                    ]),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _elegirFoto(String sala) {
@@ -312,6 +383,12 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
                         icon: const Icon(Icons.photo_camera_rounded),
                         tooltip: 'Enviar foto',
                       ),
+                      IconButton(
+                        onPressed:
+                            _enviando ? null : () => _elegirSticker(sala),
+                        icon: const Icon(Icons.emoji_emotions_outlined),
+                        tooltip: 'Enviar sticker',
+                      ),
                       Expanded(
                         child: TextField(
                           controller: _texto,
@@ -435,6 +512,9 @@ class _Burbuja extends ConsumerWidget {
                         ruta: mensaje.audioRuta,
                         segundos: mensaje.audioSeg ?? 0,
                         tinta: tinta)
+                  else if ((mensaje.texto ?? '').startsWith(_marcaSticker))
+                    _StickerChat(
+                        texto: mensaje.texto!.substring(_marcaSticker.length))
                   else
                     Text(mensaje.texto ?? '',
                         style: TextStyle(color: tinta, fontSize: 15)),
@@ -548,6 +628,30 @@ class _EstadoAudioChat extends ConsumerState<_AudioChat> {
               color: widget.tinta),
         ),
         Text('Nota de voz  $m:$s', style: TextStyle(color: widget.tinta)),
+      ],
+    );
+  }
+}
+
+/// Sticker: emoji grande con su texto corto debajo.
+class _StickerChat extends StatelessWidget {
+  const _StickerChat({required this.texto});
+
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) {
+    final i = texto.indexOf(' ');
+    final emoji = i < 0 ? texto : texto.substring(0, i);
+    final frase = i < 0 ? '' : texto.substring(i + 1);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(emoji, style: const TextStyle(fontSize: 56)),
+        if (frase.isNotEmpty)
+          Text(frase,
+              style: const TextStyle(
+                  color: _textoClaro, fontSize: 14, fontWeight: FontWeight.w700)),
       ],
     );
   }
