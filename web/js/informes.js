@@ -523,11 +523,25 @@ const InformeResumenMensual = {
         o al cliente mandante.
       </p>
       <div class="informe-filtros">
+        <label>Instalación
+          <select id="rmCondo">
+            ${instalacionesAccesibles().length > 1
+              ? `<option value="">Todas mis instalaciones</option>` : ''}
+            ${instalacionesAccesibles().map((c) =>
+              `<option value="${c.id}"${c.id === estado.condominioFiltro ? ' selected' : ''}>${escapar(c.nombre)}</option>`).join('')}
+          </select>
+        </label>
         <label>Desde
           <input type="date" id="rmDesde" value="${primeroDelMes()}">
         </label>
+        <label>Hora desde
+          <input type="time" id="rmHoraDesde" title="Vacío = desde las 00:00">
+        </label>
         <label>Hasta
           <input type="date" id="rmHasta" value="${hoyIso()}">
+        </label>
+        <label>Hora hasta
+          <input type="time" id="rmHoraHasta" title="Vacío = hasta las 23:59">
         </label>
       </div>
       <div class="informe-botones">
@@ -545,8 +559,12 @@ const InformeResumenMensual = {
       const desdeStr = document.getElementById('rmDesde').value;
       const hastaStr = document.getElementById('rmHasta').value;
       if (!desdeStr || !hastaStr) throw new Error('Completá las fechas.');
-      const { desde, hasta } = rangoAConsulta(desdeStr, hastaStr);
-      const filas = await api.resumenDelPeriodo({ desde, hasta });
+      const { desde, hasta } = rangoAConsulta(
+        desdeStr, hastaStr,
+        document.getElementById('rmHoraDesde').value,
+        document.getElementById('rmHoraHasta').value);
+      const condoId = document.getElementById('rmCondo').value || null;
+      const filas = await api.resumenDelPeriodo({ desde, hasta, condominioId: condoId });
       if (filas.length === 0) throw new Error('No hay datos en ese período.');
 
       const totales = filas.reduce((acc, f) => ({
@@ -573,7 +591,7 @@ const InformeResumenMensual = {
       await asegurarEscudo();
       const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
       dibujarCabeceraPdf(doc, 'Resumen consolidado del período',
-        `Del ${fmtFecha(desde)} al ${fmtFecha(hasta)} · ${filas.length} instalaciones`);
+        `Del ${fmtFechaHora(desde)} al ${fmtFechaHora(hasta)} · ${filas.length} instalaci${filas.length === 1 ? 'ón' : 'ones'}`);
 
       doc.autoTable({
         startY: 44,
