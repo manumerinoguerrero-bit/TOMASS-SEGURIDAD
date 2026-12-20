@@ -179,6 +179,9 @@ dependencies:
   # representar coordenadas. Va explícita para poder crearlas desde código.
   flutter_map: ^7.0.2
   latlong2: ^0.9.1
+  record: ^7.2.0
+  audioplayers: ^6.8.1
+  path_provider: ^2.1.6
 
 # ============================================================================
 # UN EMPATE FORZADO, SOLO PARA QUE LA APP ARME EN IPHONE

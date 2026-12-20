@@ -5,7 +5,13 @@
 // Si la persona atiende varias instalaciones, arriba elige cuál.
 // ============================================================================
 
+import 'dart:io';
+
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/tema.dart';
@@ -48,8 +54,14 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
   bool _enviando = false;
   int _vistos = 0;
 
+  // Nota de voz
+  final _grabadora = AudioRecorder();
+  bool _grabando = false;
+  DateTime? _inicioGrabacion;
+
   @override
   void dispose() {
+    _grabadora.dispose();
     _texto.dispose();
     _lista.dispose();
     super.dispose();
@@ -68,6 +80,106 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
           falla is ErrorAmigable ? falla.mensaje : 'No se pudo enviar.';
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(mensaje)));
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  void _avisar(Object falla, String porDefecto) {
+    if (!mounted) return;
+    final mensaje = falla is ErrorAmigable ? falla.mensaje : porDefecto;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
+  }
+
+  Future<void> _mandarFoto(String sala, ImageSource origen) async {
+    if (_enviando) return;
+    try {
+      final foto = await ImagePicker().pickImage(
+          source: origen, maxWidth: 1280, imageQuality: 72);
+      if (foto == null) return;
+      setState(() => _enviando = true);
+      await ref.read(servicioChatProvider).enviarArchivo(
+          condominioId: sala, archivo: File(foto.path), tipo: 'foto');
+    } catch (falla) {
+      _avisar(falla, 'No se pudo enviar la foto.');
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  void _elegirFoto(String sala) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.photo_camera_rounded),
+            title: const Text('Sacar una foto'),
+            onTap: () {
+              Navigator.pop(c);
+              _mandarFoto(sala, ImageSource.camera);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_rounded),
+            title: const Text('Elegir de la galería'),
+            onTap: () {
+              Navigator.pop(c);
+              _mandarFoto(sala, ImageSource.gallery);
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _empezarAudio() async {
+    if (_enviando || _grabando) return;
+    try {
+      if (!await _grabadora.hasPermission()) {
+        _avisar('', 'La app no tiene permiso para usar el micrófono.');
+        return;
+      }
+      final carpeta = await getTemporaryDirectory();
+      await _grabadora.start(
+        const RecordConfig(
+            encoder: AudioEncoder.aacLc, bitRate: 32000, sampleRate: 22050),
+        path: '${carpeta.path}/nota_${DateTime.now().millisecondsSinceEpoch}.m4a',
+      );
+      setState(() {
+        _grabando = true;
+        _inicioGrabacion = DateTime.now();
+      });
+    } catch (falla) {
+      _avisar(falla, 'No se pudo empezar a grabar.');
+    }
+  }
+
+  Future<void> _terminarAudio(String sala, {required bool enviar}) async {
+    if (!_grabando) return;
+    final inicio = _inicioGrabacion;
+    setState(() {
+      _grabando = false;
+      _inicioGrabacion = null;
+    });
+    try {
+      final ruta = await _grabadora.stop();
+      if (ruta == null) return;
+      final seg = inicio == null
+          ? 1
+          : DateTime.now().difference(inicio).inSeconds.clamp(1, 180);
+      if (!enviar || seg < 1) {
+        await File(ruta).delete();
+        return;
+      }
+      setState(() => _enviando = true);
+      await ref.read(servicioChatProvider).enviarArchivo(
+          condominioId: sala,
+          archivo: File(ruta),
+          tipo: 'audio',
+          segundos: seg);
+    } catch (falla) {
+      _avisar(falla, 'No se pudo enviar el audio.');
     } finally {
       if (mounted) setState(() => _enviando = false);
     }
@@ -169,8 +281,30 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
                 top: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-                  child: Row(
+                  child: _grabando
+                      ? Row(children: [
+                          const Icon(Icons.fiber_manual_record,
+                              color: Colors.red, size: 18),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                              child: Text('Grabando… (máximo 3 minutos)')),
+                          TextButton(
+                              onPressed: () =>
+                                  _terminarAudio(sala, enviar: false),
+                              child: const Text('Cancelar')),
+                          IconButton.filled(
+                            onPressed: () => _terminarAudio(sala, enviar: true),
+                            icon: const Icon(Icons.send_rounded),
+                            tooltip: 'Enviar audio',
+                          ),
+                        ])
+                      : Row(
                     children: [
+                      IconButton(
+                        onPressed: _enviando ? null : () => _elegirFoto(sala),
+                        icon: const Icon(Icons.photo_camera_rounded),
+                        tooltip: 'Enviar foto',
+                      ),
                       Expanded(
                         child: TextField(
                           controller: _texto,
@@ -186,10 +320,20 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      IconButton.filled(
-                        onPressed: _enviando ? null : () => _enviar(sala),
-                        icon: const Icon(Icons.send_rounded),
-                        tooltip: 'Enviar',
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _texto,
+                        builder: (_, v, __) => v.text.trim().isEmpty
+                            ? IconButton.filled(
+                                onPressed: _enviando ? null : _empezarAudio,
+                                icon: const Icon(Icons.mic_rounded),
+                                tooltip: 'Grabar nota de voz',
+                              )
+                            : IconButton.filled(
+                                onPressed:
+                                    _enviando ? null : () => _enviar(sala),
+                                icon: const Icon(Icons.send_rounded),
+                                tooltip: 'Enviar',
+                              ),
                       ),
                     ],
                   ),
@@ -203,7 +347,7 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
   }
 }
 
-class _Burbuja extends StatelessWidget {
+class _Burbuja extends ConsumerWidget {
   const _Burbuja({
     required this.mensaje,
     required this.mio,
@@ -223,7 +367,7 @@ class _Burbuja extends StatelessWidget {
       };
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final color = mio ? Colores.grafito : Colors.white;
     final tinta = mio ? Colors.white : Colores.texto;
     return Column(
@@ -277,8 +421,16 @@ class _Burbuja extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                           color: Colores.doradoOscuro),
                     ),
-                  Text(mensaje.texto ?? '',
-                      style: TextStyle(color: tinta, fontSize: 15)),
+                  if (mensaje.tipo == 'foto')
+                    _FotoChat(ruta: mensaje.fotoRuta)
+                  else if (mensaje.tipo == 'audio')
+                    _AudioChat(
+                        ruta: mensaje.audioRuta,
+                        segundos: mensaje.audioSeg ?? 0,
+                        tinta: tinta)
+                  else
+                    Text(mensaje.texto ?? '',
+                        style: TextStyle(color: tinta, fontSize: 15)),
                   Align(
                     alignment: Alignment.bottomRight,
                     child: Text(Formato.hora(mensaje.creadoEn),
@@ -291,6 +443,104 @@ class _Burbuja extends StatelessWidget {
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Foto del chat: se pide un enlace temporal y se muestra; al tocarla se amplía.
+class _FotoChat extends ConsumerWidget {
+  const _FotoChat({required this.ruta});
+
+  final String? ruta;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return FutureBuilder<String?>(
+      future: ref.read(servicioChatProvider).enlace(ruta),
+      builder: (context, snap) {
+        final url = snap.data;
+        if (url == null) {
+          return const SizedBox(
+              width: 200,
+              height: 140,
+              child: Center(child: Icon(Icons.image_not_supported_outlined)));
+        }
+        return GestureDetector(
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (c) => Dialog(
+              child: InteractiveViewer(child: Image.network(url)),
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.network(url, width: 220, fit: BoxFit.cover),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Nota de voz: botón de play con la duración.
+class _AudioChat extends ConsumerStatefulWidget {
+  const _AudioChat(
+      {required this.ruta, required this.segundos, required this.tinta});
+
+  final String? ruta;
+  final int segundos;
+  final Color tinta;
+
+  @override
+  ConsumerState<_AudioChat> createState() => _EstadoAudioChat();
+}
+
+class _EstadoAudioChat extends ConsumerState<_AudioChat> {
+  final _reproductor = AudioPlayer();
+  bool _sonando = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _reproductor.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _sonando = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _reproductor.dispose();
+    super.dispose();
+  }
+
+  Future<void> _alternar() async {
+    if (_sonando) {
+      await _reproductor.pause();
+      setState(() => _sonando = false);
+      return;
+    }
+    final url = await ref.read(servicioChatProvider).enlace(widget.ruta);
+    if (url == null) return;
+    await _reproductor.play(UrlSource(url));
+    if (mounted) setState(() => _sonando = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.segundos ~/ 60;
+    final s = (widget.segundos % 60).toString().padLeft(2, '0');
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          onPressed: _alternar,
+          icon: Icon(
+              _sonando ? Icons.pause_circle_filled : Icons.play_circle_fill,
+              size: 36,
+              color: widget.tinta),
+        ),
+        Text('Nota de voz  $m:$s', style: TextStyle(color: widget.tinta)),
       ],
     );
   }

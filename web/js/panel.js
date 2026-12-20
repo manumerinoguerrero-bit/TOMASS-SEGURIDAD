@@ -731,7 +731,11 @@ async function cargarMensajesChat() {
       return `${sep}
         <div class="chat-msg ${mio ? 'mio' : ''}">
           ${mio ? '' : `<div class="chat-autor">${escapar(m.autor_nombre)} · ${rol}</div>`}
-          <div class="chat-texto">${escapar(m.texto || '')}</div>
+          ${m.tipo === 'foto'
+            ? `<div class="chat-adjunto" data-tipo="foto" data-ruta="${escapar(m.foto_ruta)}">Cargando foto…</div>`
+            : m.tipo === 'audio'
+              ? `<div class="chat-adjunto" data-tipo="audio" data-ruta="${escapar(m.audio_ruta)}">Cargando audio…</div>`
+              : `<div class="chat-texto">${escapar(m.texto || '')}</div>`}
           <div class="chat-hora">${hora} ${borrar}</div>
         </div>`;
     }).join('');
@@ -743,6 +747,25 @@ async function cargarMensajesChat() {
           cargarMensajesChat();
         } catch (e) { alert('No se pudo borrar: ' + (e.message || e)); }
       });
+    });
+    cont.querySelectorAll('.chat-adjunto').forEach(async (el) => {
+      const url = await api.urlFoto('chat', el.dataset.ruta);
+      if (!url) { el.textContent = 'Archivo no disponible'; return; }
+      if (el.dataset.tipo === 'foto') {
+        el.innerHTML = '';
+        const a = document.createElement('a');
+        a.href = url; a.target = '_blank'; a.rel = 'noopener';
+        const img = document.createElement('img');
+        img.src = url; img.className = 'chat-foto';
+        img.addEventListener('load', () => { if (alFinal) cont.scrollTop = cont.scrollHeight; });
+        a.appendChild(img);
+        el.appendChild(a);
+      } else {
+        el.innerHTML = '';
+        const au = document.createElement('audio');
+        au.controls = true; au.preload = 'none'; au.src = url;
+        el.appendChild(au);
+      }
     });
     if (alFinal || chat.ultimoId === null) cont.scrollTop = cont.scrollHeight;
     chat.ultimoId = ms[ms.length - 1].id;

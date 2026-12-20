@@ -60,7 +60,7 @@
 	<!-- El micrófono NO se usa, pero la librería de la cámara lo declara.
 	     La frase igual tiene que estar, y explica que no lo usamos. -->
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Tomass Seguridad no graba audio. Este permiso lo pide el lector de códigos QR, pero la app nunca usa el micrófono.</string>
+	<string>Tomass Seguridad usa el micrófono solo para grabar notas de voz que tú envías en el chat de la instalación.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

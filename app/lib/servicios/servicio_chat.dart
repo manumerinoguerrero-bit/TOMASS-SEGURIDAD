@@ -8,6 +8,7 @@
 // ============================================================================
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -82,6 +83,53 @@ class ServicioChat {
       }).timeout(Entorno.esperaMaxima);
     } catch (falla) {
       throw Traductor.traducir(falla);
+    }
+  }
+
+  /// Sube una foto o un audio al cajón "chat" y lo registra como mensaje.
+  Future<void> enviarArchivo({
+    required String condominioId,
+    required File archivo,
+    required String tipo, // 'foto' | 'audio'
+    int? segundos,
+  }) async {
+    final usuario = _supabase.auth.currentUser;
+    if (usuario == null) {
+      throw const ErrorAmigable('Se cerró tu sesión.',
+          hayQueIniciarSesion: true, sePuedeReintentar: false);
+    }
+    final extension = archivo.path.split('.').last.toLowerCase();
+    final ruta = '$condominioId/${usuario.id}/'
+        '${DateTime.now().millisecondsSinceEpoch}.$extension';
+    try {
+      await _supabase.storage.from('chat').upload(
+            ruta,
+            archivo,
+            fileOptions: FileOptions(
+              upsert: false,
+              contentType: tipo == 'audio'
+                  ? 'audio/mp4'
+                  : (extension == 'png' ? 'image/png' : 'image/jpeg'),
+            ),
+          );
+      await _supabase.rpc('chat_enviar_adjunto', params: {
+        'p_condominio_id': condominioId,
+        'p_tipo': tipo,
+        'p_ruta': ruta,
+        'p_seg': segundos,
+      }).timeout(Entorno.esperaMaxima);
+    } catch (falla) {
+      throw Traductor.traducir(falla);
+    }
+  }
+
+  /// Enlace temporal (1 hora) para ver una foto o escuchar un audio.
+  Future<String?> enlace(String? ruta) async {
+    if (ruta == null || ruta.isEmpty) return null;
+    try {
+      return await _supabase.storage.from('chat').createSignedUrl(ruta, 3600);
+    } catch (_) {
+      return null;
     }
   }
 
