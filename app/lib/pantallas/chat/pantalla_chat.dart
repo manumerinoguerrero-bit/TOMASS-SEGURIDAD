@@ -22,6 +22,12 @@ import '../../nucleo/errores.dart';
 import '../../nucleo/formato.dart';
 import '../../servicios/servicio_chat.dart';
 
+// Estilo nocturno del chat
+const _fondo = Color(0xFF0E1525);
+const _burbujaAjena = Color(0xFF1F2A44);
+const _burbujaMia = Color(0xFF2A5AB0);
+const _textoClaro = Color(0xFFE8ECF4);
+
 final servicioChatProvider = Provider<ServicioChat>(
   (ref) => ServicioChat(ref.watch(supabaseProvider)),
 );
@@ -202,6 +208,7 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
         ref.watch(perfilProvider).valueOrNull?.rol == RolUsuario.administrador;
 
     return Scaffold(
+      backgroundColor: _fondo,
       appBar: AppBar(title: const Text('Chat de la instalación')),
       body: instalaciones.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -252,7 +259,7 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
                     if (ms.isEmpty) {
                       return const Center(
                         child: Text('Aún no hay mensajes. Escribe el primero.',
-                            style: TextStyle(color: Colores.textoSuave)),
+                            style: TextStyle(color: Colores.textoTenue)),
                       );
                     }
                     return ListView.builder(
@@ -368,15 +375,15 @@ class _Burbuja extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final color = mio ? Colores.grafito : Colors.white;
-    final tinta = mio ? Colors.white : Colores.texto;
+    final color = mio ? _burbujaMia : _burbujaAjena;
+    const tinta = _textoClaro;
     return Column(
       children: [
         if (nuevoDia)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(Formato.diaCompleto(mensaje.creadoEn),
-                style: const TextStyle(color: Colores.textoSuave, fontSize: 12)),
+                style: const TextStyle(color: Colores.textoTenue, fontSize: 12)),
           ),
         Align(
           alignment: mio ? Alignment.centerRight : Alignment.centerLeft,
@@ -408,7 +415,7 @@ class _Burbuja extends ConsumerWidget {
               decoration: BoxDecoration(
                 color: color,
                 borderRadius: BorderRadius.circular(14),
-                border: mio ? null : Border.all(color: Colores.linea),
+                border: null,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -419,7 +426,7 @@ class _Burbuja extends ConsumerWidget {
                       style: const TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
-                          color: Colores.doradoOscuro),
+                          color: Colores.doradoClaro),
                     ),
                   if (mensaje.tipo == 'foto')
                     _FotoChat(ruta: mensaje.fotoRuta)
