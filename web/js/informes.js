@@ -1091,10 +1091,34 @@ const InformePaquetesAtrasados = {
         Útil para presionar al residente o devolver al remitente.
       </p>
       <div class="informe-filtros">
+        <label>Instalación
+          <select id="paCondo">
+            ${instalacionesAccesibles().length > 1
+              ? `<option value="">Todas mis instalaciones</option>` : ''}
+            ${instalacionesAccesibles().map((c) =>
+              `<option value="${c.id}"${c.id === estado.condominioFiltro ? ' selected' : ''}>${escapar(c.nombre)}</option>`).join('')}
+          </select>
+        </label>
         <label>Más de
           <input type="number" id="paDias" value="7" min="1" max="60"> días
         </label>
+        <label>Recibidos desde
+          <input type="date" id="paDesde">
+        </label>
+        <label>Hora
+          <input type="time" id="paHoraDesde" title="Vacío = desde las 00:00">
+        </label>
+        <label>Recibidos hasta
+          <input type="date" id="paHasta">
+        </label>
+        <label>Hora
+          <input type="time" id="paHoraHasta" title="Vacío = hasta las 23:59">
+        </label>
       </div>
+      <p style="color:var(--texto-suave);font-size:12px;margin:0 0 10px">
+        Las fechas son opcionales: filtran por el día y la hora en que llegó el
+        paquete a portería.
+      </p>
       <div class="informe-botones">
         <button class="btn-primario" id="paGenerar">Generar PDF</button>
       </div>
@@ -1108,22 +1132,38 @@ const InformePaquetesAtrasados = {
     boton.disabled = true; boton.textContent = 'Generando…';
     try {
       const dias = parseInt(document.getElementById('paDias').value) || 7;
-      const filas = await api.paquetesAtrasados({
-        diasUmbral: dias, condominioId: estado.condominioFiltro,
+      const condoSel = document.getElementById('paCondo');
+      const condoId = condoSel.value || null;
+      const condoNombre = condoId
+        ? condoSel.options[condoSel.selectedIndex].text : 'Todas mis instalaciones';
+      const todas = await api.paquetesAtrasados({
+        diasUmbral: dias, condominioId: condoId,
+      });
+      // Rango opcional por fecha y hora de recepción (en el navegador).
+      const fd = document.getElementById('paDesde').value;
+      const fh = document.getElementById('paHasta').value;
+      const desdeR = fd ? new Date(`${fd}T${document.getElementById('paHoraDesde').value || '00:00'}:00`) : null;
+      const hastaR = fh ? new Date(`${fh}T${document.getElementById('paHoraHasta').value || '23:59'}:59`) : null;
+      const filas = todas.filter((f) => {
+        const t = new Date(f.recibido_en);
+        return (!desdeR || t >= desdeR) && (!hastaR || t <= hastaR);
       });
       if (filas.length === 0) {
-        throw new Error(`No hay paquetes atrasados más de ${dias} días.`);
+        throw new Error(`No hay paquetes atrasados más de ${dias} días con esos filtros.`);
       }
+      const rangoTxt = (desdeR || hastaR)
+        ? ` · Recibidos ${desdeR ? 'desde ' + fmtFechaHora(desdeR.toISOString()) : ''}${hastaR ? ' hasta ' + fmtFechaHora(hastaR.toISOString()) : ''}`
+        : '';
       const { jsPDF } = window.jspdf;
       await asegurarEscudo();
       const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
       dibujarCabeceraPdf(doc, 'Paquetes atrasados',
-        `${nombreCondominioActual()} · Sin retirar hace más de ${dias} días · ${filas.length} paquetes`);
+        `${condoNombre} · Sin retirar hace más de ${dias} días${rangoTxt} · ${filas.length} paquetes`);
       doc.autoTable({
         startY: 44,
-        head: [['Recibido', 'Días', 'Instalación', 'Destinatario', 'Unidad', 'Courier', 'Seguimiento']],
+        head: [['Recibido (fecha y hora)', 'Días', 'Instalación', 'Destinatario', 'Unidad', 'Courier', 'Seguimiento']],
         body: filas.map((f) => [
-          fmtFecha(f.recibido_en), f.dias_en_porteria,
+          fmtFechaHora(f.recibido_en), f.dias_en_porteria,
           f.condominio_nombre || '', f.destinatario || '',
           f.unidad || '', f.empresa_courier || '', f.numero_seguimiento || '',
         ]),
