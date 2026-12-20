@@ -32,6 +32,11 @@ create table if not exists public.eventos_rastreo (
 create index if not exists idx_eventos_rastreo_turno_cuando
   on public.eventos_rastreo (turno_id, cuando);
 
+-- Si la app reenvía un lote que ya había llegado (se cayó la respuesta), el
+-- mismo evento (mismo turno, tipo y hora) no se guarda dos veces.
+create unique index if not exists uq_eventos_rastreo_turno_tipo_cuando
+  on public.eventos_rastreo (turno_id, tipo, cuando);
+
 alter table public.eventos_rastreo enable row level security;
 
 -- ----------------------------------------------------------------------------
@@ -87,7 +92,8 @@ begin
     insert into public.eventos_rastreo (turno_id, guardia_id, cuando, tipo, detalle)
     values (v_turno.id, v_guardia_id, v_cuando, e->>'tipo',
             case when jsonb_typeof(e->'detalle') = 'object'
-                 then e->'detalle' else '{}'::jsonb end);
+                 then e->'detalle' else '{}'::jsonb end)
+    on conflict (turno_id, tipo, cuando) do nothing;
     v_n := v_n + 1;
   end loop;
 end;
