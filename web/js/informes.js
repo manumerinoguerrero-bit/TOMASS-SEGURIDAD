@@ -523,11 +523,25 @@ const InformeResumenMensual = {
         o al cliente mandante.
       </p>
       <div class="informe-filtros">
+        <label>Instalación
+          <select id="rmCondo">
+            ${instalacionesAccesibles().length > 1
+              ? `<option value="">Todas mis instalaciones</option>` : ''}
+            ${instalacionesAccesibles().map((c) =>
+              `<option value="${c.id}"${c.id === estado.condominioFiltro ? ' selected' : ''}>${escapar(c.nombre)}</option>`).join('')}
+          </select>
+        </label>
         <label>Desde
           <input type="date" id="rmDesde" value="${primeroDelMes()}">
         </label>
+        <label>Hora desde
+          <input type="time" id="rmHoraDesde" title="Vacío = desde las 00:00">
+        </label>
         <label>Hasta
           <input type="date" id="rmHasta" value="${hoyIso()}">
+        </label>
+        <label>Hora hasta
+          <input type="time" id="rmHoraHasta" title="Vacío = hasta las 23:59">
         </label>
       </div>
       <div class="informe-botones">
@@ -545,8 +559,12 @@ const InformeResumenMensual = {
       const desdeStr = document.getElementById('rmDesde').value;
       const hastaStr = document.getElementById('rmHasta').value;
       if (!desdeStr || !hastaStr) throw new Error('Completá las fechas.');
-      const { desde, hasta } = rangoAConsulta(desdeStr, hastaStr);
-      const filas = await api.resumenDelPeriodo({ desde, hasta });
+      const { desde, hasta } = rangoAConsulta(
+        desdeStr, hastaStr,
+        document.getElementById('rmHoraDesde').value,
+        document.getElementById('rmHoraHasta').value);
+      const condoId = document.getElementById('rmCondo').value || null;
+      const filas = await api.resumenDelPeriodo({ desde, hasta, condominioId: condoId });
       if (filas.length === 0) throw new Error('No hay datos en ese período.');
 
       const totales = filas.reduce((acc, f) => ({
@@ -573,7 +591,7 @@ const InformeResumenMensual = {
       await asegurarEscudo();
       const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
       dibujarCabeceraPdf(doc, 'Resumen consolidado del período',
-        `Del ${fmtFecha(desde)} al ${fmtFecha(hasta)} · ${filas.length} instalaciones`);
+        `Del ${fmtFechaHora(desde)} al ${fmtFechaHora(hasta)} · ${filas.length} instalaci${filas.length === 1 ? 'ón' : 'ones'}`);
 
       doc.autoTable({
         startY: 44,
@@ -999,11 +1017,25 @@ const InformeMovimientos = {
         Entradas y salidas de personas y vehículos registradas por los guardias.
       </p>
       <div class="informe-filtros">
+        <label>Instalación
+          <select id="mvCondo">
+            ${instalacionesAccesibles().length > 1
+              ? `<option value="">Todas mis instalaciones</option>` : ''}
+            ${instalacionesAccesibles().map((c) =>
+              `<option value="${c.id}"${c.id === estado.condominioFiltro ? ' selected' : ''}>${escapar(c.nombre)}</option>`).join('')}
+          </select>
+        </label>
         <label>Desde
           <input type="date" id="mvDesde" value="${haceDiasIso(7)}">
         </label>
+        <label>Hora desde
+          <input type="time" id="mvHoraDesde" title="Vacío = desde las 00:00">
+        </label>
         <label>Hasta
           <input type="date" id="mvHasta" value="${hoyIso()}">
+        </label>
+        <label>Hora hasta
+          <input type="time" id="mvHoraHasta" title="Vacío = hasta las 23:59">
         </label>
       </div>
       <div class="informe-botones">
@@ -1020,9 +1052,16 @@ const InformeMovimientos = {
     try {
       const desdeStr = document.getElementById('mvDesde').value;
       const hastaStr = document.getElementById('mvHasta').value;
-      const { desde, hasta } = rangoAConsulta(desdeStr, hastaStr);
+      const { desde, hasta } = rangoAConsulta(
+        desdeStr, hastaStr,
+        document.getElementById('mvHoraDesde').value,
+        document.getElementById('mvHoraHasta').value);
+      const condoSel = document.getElementById('mvCondo');
+      const condoId = condoSel.value || null;
+      const condoNombre = condoId
+        ? condoSel.options[condoSel.selectedIndex].text : 'Todas mis instalaciones';
       const filas = await api.ingresos({
-        desde, hasta, condominioId: estado.condominioFiltro,
+        desde, hasta, condominioId: condoId,
       });
       if (filas.length === 0) throw new Error('No hay movimientos en ese período.');
 
@@ -1030,10 +1069,10 @@ const InformeMovimientos = {
       await asegurarEscudo();
       const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
       dibujarCabeceraPdf(doc, 'Movimientos de acceso',
-        `${nombreCondominioActual()} · Del ${fmtFecha(desde)} al ${fmtFecha(hasta)} · ${filas.length} registros`);
+        `${condoNombre} · Del ${fmtFechaHora(desde)} al ${fmtFechaHora(hasta)} · ${filas.length} registros`);
       doc.autoTable({
         startY: 44,
-        head: [['Fecha', 'Instalación', 'Persona', 'Tipo', 'Sentido', 'Unidad', 'Autorizó', 'Guardia']],
+        head: [['Fecha y hora', 'Instalación', 'Persona', 'Tipo', 'Sentido', 'Unidad', 'Autorizó', 'Guardia']],
         body: filas.map((f) => [
           fmtFechaHora(f.ocurrido_en), f.condominio_nombre || '',
           f.nombre || '', f.tipo_acceso || '', f.sentido || '',
@@ -1070,10 +1109,34 @@ const InformePaquetesAtrasados = {
         Útil para presionar al residente o devolver al remitente.
       </p>
       <div class="informe-filtros">
+        <label>Instalación
+          <select id="paCondo">
+            ${instalacionesAccesibles().length > 1
+              ? `<option value="">Todas mis instalaciones</option>` : ''}
+            ${instalacionesAccesibles().map((c) =>
+              `<option value="${c.id}"${c.id === estado.condominioFiltro ? ' selected' : ''}>${escapar(c.nombre)}</option>`).join('')}
+          </select>
+        </label>
         <label>Más de
           <input type="number" id="paDias" value="7" min="1" max="60"> días
         </label>
+        <label>Recibidos desde
+          <input type="date" id="paDesde">
+        </label>
+        <label>Hora
+          <input type="time" id="paHoraDesde" title="Vacío = desde las 00:00">
+        </label>
+        <label>Recibidos hasta
+          <input type="date" id="paHasta">
+        </label>
+        <label>Hora
+          <input type="time" id="paHoraHasta" title="Vacío = hasta las 23:59">
+        </label>
       </div>
+      <p style="color:var(--texto-suave);font-size:12px;margin:0 0 10px">
+        Las fechas son opcionales: filtran por el día y la hora en que llegó el
+        paquete a portería.
+      </p>
       <div class="informe-botones">
         <button class="btn-primario" id="paGenerar">Generar PDF</button>
       </div>
@@ -1087,22 +1150,45 @@ const InformePaquetesAtrasados = {
     boton.disabled = true; boton.textContent = 'Generando…';
     try {
       const dias = parseInt(document.getElementById('paDias').value) || 7;
-      const filas = await api.paquetesAtrasados({
-        diasUmbral: dias, condominioId: estado.condominioFiltro,
+      const condoSel = document.getElementById('paCondo');
+      const condoId = condoSel.value || null;
+      const condoNombre = condoId
+        ? condoSel.options[condoSel.selectedIndex].text : 'Todas mis instalaciones';
+      const todas = await api.paquetesAtrasados({
+        diasUmbral: dias, condominioId: condoId,
+      });
+      // Rango opcional por fecha y hora de recepción (en el navegador).
+      const fd = document.getElementById('paDesde').value;
+      const fh = document.getElementById('paHasta').value;
+      if ((document.getElementById('paHoraDesde').value && !fd) ||
+          (document.getElementById('paHoraHasta').value && !fh)) {
+        throw new Error('Si pones una hora, elige también la fecha correspondiente.');
+      }
+      const desdeR = fd ? new Date(`${fd}T${document.getElementById('paHoraDesde').value || '00:00'}:00`) : null;
+      const hastaR = fh ? new Date(`${fh}T${document.getElementById('paHoraHasta').value || '23:59'}:59`) : null;
+      if (desdeR && hastaR && desdeR > hastaR) {
+        throw new Error('La fecha "desde" es posterior a la fecha "hasta".');
+      }
+      const filas = todas.filter((f) => {
+        const t = new Date(f.recibido_en);
+        return (!desdeR || t >= desdeR) && (!hastaR || t <= hastaR);
       });
       if (filas.length === 0) {
-        throw new Error(`No hay paquetes atrasados más de ${dias} días.`);
+        throw new Error(`No hay paquetes atrasados más de ${dias} días con esos filtros.`);
       }
+      const rangoTxt = (desdeR || hastaR)
+        ? ` · Recibidos ${desdeR ? 'desde ' + fmtFechaHora(desdeR.toISOString()) : ''}${hastaR ? ' hasta ' + fmtFechaHora(hastaR.toISOString()) : ''}`
+        : '';
       const { jsPDF } = window.jspdf;
       await asegurarEscudo();
       const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
       dibujarCabeceraPdf(doc, 'Paquetes atrasados',
-        `${nombreCondominioActual()} · Sin retirar hace más de ${dias} días · ${filas.length} paquetes`);
+        `${condoNombre} · Sin retirar hace más de ${dias} días${rangoTxt} · ${filas.length} paquetes`);
       doc.autoTable({
         startY: 44,
-        head: [['Recibido', 'Días', 'Instalación', 'Destinatario', 'Unidad', 'Courier', 'Seguimiento']],
+        head: [['Recibido (fecha y hora)', 'Días', 'Instalación', 'Destinatario', 'Unidad', 'Courier', 'Seguimiento']],
         body: filas.map((f) => [
-          fmtFecha(f.recibido_en), f.dias_en_porteria,
+          fmtFechaHora(f.recibido_en), f.dias_en_porteria,
           f.condominio_nombre || '', f.destinatario || '',
           f.unidad || '', f.empresa_courier || '', f.numero_seguimiento || '',
         ]),
