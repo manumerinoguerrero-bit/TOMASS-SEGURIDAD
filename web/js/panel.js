@@ -92,6 +92,7 @@ const estado = {
   document.getElementById('btnFiltrarPaquetes').addEventListener('click',
     renderPaquetes);
   document.getElementById('cerrarModal').addEventListener('click', cerrarModal);
+  iniciarChat();
 
   // Descargas CSV.
   document.getElementById('btnCsvIngresos').addEventListener('click',
@@ -224,6 +225,7 @@ function renderVistaActiva() {
   if (t === 'novedades') return renderNovedades();
   if (t === 'paquetes') return renderPaquetes();
   if (t === 'mapa') return renderMapa();
+  if (t === 'chat') return renderChat();
   if (t === 'informes') return renderInformes();
 }
 
@@ -622,6 +624,131 @@ function abrirModal() {
 }
 function cerrarModal() {
   document.getElementById('modalDetalle').classList.add('oculto');
+}
+
+// ============================================================================
+// Vista CHAT (una sala por instalación)
+// ============================================================================
+
+const chat = { sala: null, canal: null, timer: null, ultimoId: null };
+
+function iniciarChat() {
+  const sel = document.getElementById('chatCondo');
+  sel.innerHTML = estado.instalaciones
+    .map((i) => `<option value="${escapar(i.id)}">${escapar(i.nombre)}</option>`)
+    .join('');
+  sel.addEventListener('change', () => abrirSalaChat(sel.value));
+  document.getElementById('chatForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const caja = document.getElementById('chatTexto');
+    const texto = caja.value.trim();
+    if (!texto || !chat.sala) return;
+    const boton = document.getElementById('chatEnviar');
+    boton.disabled = true;
+    try {
+      await api.chatEnviar(chat.sala, texto);
+      caja.value = '';
+      await cargarMensajesChat();
+    } catch (e) {
+      alert('No se pudo enviar: ' + (e.message || e));
+    } finally {
+      boton.disabled = false;
+      caja.focus();
+    }
+  });
+}
+
+function renderChat() {
+  if (estado.instalaciones.length === 0) {
+    document.getElementById('chatMensajes').innerHTML =
+      '<div class="vacio">No tienes instalaciones.</div>';
+    return;
+  }
+  const sel = document.getElementById('chatCondo');
+  if (estado.condominioFiltro) sel.value = estado.condominioFiltro;
+  abrirSalaChat(sel.value);
+}
+
+function abrirSalaChat(condominioId) {
+  if (chat.sala === condominioId && chat.canal) {
+    cargarMensajesChat();
+    return;
+  }
+  cerrarSalaChat();
+  chat.sala = condominioId;
+  chat.ultimoId = null;
+  document.getElementById('chatMensajes').innerHTML =
+    '<div class="cargando">Cargando mensajes…</div>';
+  cargarMensajesChat();
+  chat.canal = supabaseClient
+    .channel('chat_' + condominioId)
+    .on('postgres_changes', {
+      event: '*', schema: 'public', table: 'chat_mensajes',
+      filter: 'condominio_id=eq.' + condominioId,
+    }, () => cargarMensajesChat())
+    .subscribe();
+  // Red de seguridad si se cae la conexión en vivo.
+  chat.timer = setInterval(() => {
+    if (tabActivo() === 'chat') cargarMensajesChat();
+  }, 20000);
+}
+
+function cerrarSalaChat() {
+  if (chat.canal) supabaseClient.removeChannel(chat.canal);
+  if (chat.timer) clearInterval(chat.timer);
+  chat.canal = null;
+  chat.timer = null;
+  chat.sala = null;
+}
+
+async function cargarMensajesChat() {
+  const sala = chat.sala;
+  if (!sala) return;
+  const cont = document.getElementById('chatMensajes');
+  try {
+    const ms = await api.chatLeer(sala);
+    if (sala !== chat.sala) return; // cambió de sala mientras cargaba
+    if (ms.length === 0) {
+      cont.innerHTML = '<div class="vacio">Aún no hay mensajes. Escribe el primero.</div>';
+      return;
+    }
+    const alFinal = cont.scrollTop + cont.clientHeight >= cont.scrollHeight - 40;
+    const soyAdmin = estado.perfil?.rol === 'administrador';
+    let dia = '';
+    cont.innerHTML = ms.map((m) => {
+      const cuando = new Date(m.creado_en);
+      const d = cuando.toLocaleDateString('es-CL',
+        { weekday: 'long', day: 'numeric', month: 'long' });
+      const sep = d !== dia ? `<div class="chat-dia">${escapar(d)}</div>` : '';
+      dia = d;
+      const mio = m.autor_id === estado.perfil?.id;
+      const rol = m.autor_rol === 'administrador' ? 'Administración'
+        : m.autor_rol === 'mandante' ? 'Cliente' : 'Guardia';
+      const hora = cuando.toLocaleTimeString('es-CL',
+        { hour: '2-digit', minute: '2-digit' });
+      const borrar = soyAdmin
+        ? `<button class="chat-borrar" data-id="${escapar(m.id)}" title="Borrar">×</button>` : '';
+      return `${sep}
+        <div class="chat-msg ${mio ? 'mio' : ''}">
+          ${mio ? '' : `<div class="chat-autor">${escapar(m.autor_nombre)} · ${rol}</div>`}
+          <div class="chat-texto">${escapar(m.texto || '')}</div>
+          <div class="chat-hora">${hora} ${borrar}</div>
+        </div>`;
+    }).join('');
+    cont.querySelectorAll('.chat-borrar').forEach((b) => {
+      b.addEventListener('click', async () => {
+        if (!confirm('¿Borrar este mensaje?')) return;
+        try {
+          await api.chatBorrar(b.dataset.id);
+          cargarMensajesChat();
+        } catch (e) { alert('No se pudo borrar: ' + (e.message || e)); }
+      });
+    });
+    if (alFinal || chat.ultimoId === null) cont.scrollTop = cont.scrollHeight;
+    chat.ultimoId = ms[ms.length - 1].id;
+  } catch (e) {
+    cont.innerHTML = `<div class="vacio error">No se pudo cargar el chat: ${escapar(e.message || e)}</div>`;
+  }
 }
 
 // ============================================================================

@@ -40,6 +40,7 @@
     <button class="pestana" data-tab="novedades">Novedades</button>
     <button class="pestana" data-tab="paquetes">Paquetes</button>
     <button class="pestana" data-tab="mapa">Guardias en vivo</button>
+    <button class="pestana" data-tab="chat">Chat</button>
     <button class="pestana" data-tab="informes">Informes</button>
   </nav>
 
@@ -214,6 +215,26 @@
       <div id="mapa" class="mapa-grande"></div>
       <div id="mapaLista" class="lista-cards">
         <div class="cargando">Cargando guardias de turno…</div>
+      </div>
+    </section>
+
+    <!-- CHAT -->
+    <section class="vista oculta" data-vista="chat">
+      <div class="toolbar">
+        <label>
+          Instalación
+          <select id="chatCondo"></select>
+        </label>
+      </div>
+      <div class="chat-caja">
+        <div id="chatMensajes" class="chat-mensajes">
+          <div class="cargando">Cargando mensajes…</div>
+        </div>
+        <form id="chatForm" class="chat-form" autocomplete="off">
+          <input type="text" id="chatTexto" maxlength="2000"
+                 placeholder="Escribe un mensaje…">
+          <button type="submit" class="btn-descargar" id="chatEnviar">Enviar</button>
+        </form>
       </div>
     </section>
 

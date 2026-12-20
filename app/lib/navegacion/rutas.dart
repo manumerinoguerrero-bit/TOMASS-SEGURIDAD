@@ -49,6 +49,7 @@ import '../pantallas/perfil/pantalla_perfil.dart';
 import '../pantallas/vehiculos/pantalla_vehiculos.dart';
 import '../pantallas/visitas/pantalla_visitas.dart';
 import '../pantallas/admin/pantalla_admin_consolidado.dart';
+import '../pantallas/chat/pantalla_chat.dart';
 import '../pantallas/admin/pantalla_admin_espacios.dart';
 import '../pantallas/admin/pantalla_admin_informes.dart';
 import '../pantallas/admin/pantalla_admin_guardias.dart';
@@ -89,6 +90,7 @@ class Rutas {
   static const rondas = '/rondas';
   static const visitasGuardia = '/visitas-porteria';
   static const misTurnos = '/mis-turnos';
+  static const chat = '/chat';
 
   // Administrador
   static const adminInicio = '/administracion';
@@ -266,6 +268,10 @@ final rutasProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
+        path: Rutas.chat,
+        builder: (context, estado) => const PantallaChat(),
+      ),
+      GoRoute(
         path: Rutas.adminMapaVivo,
         builder: (context, estado) => const PantallaAdminMapaVivo(),
       ),
@@ -388,6 +394,7 @@ const _deAdministracion = {
   Rutas.adminSectores,
   Rutas.adminInformes,
   Rutas.adminMapaVivo,
+  Rutas.chat,
   Rutas.adminGuardias,
   Rutas.adminConsolidado,
   Rutas.adminPackMensual,
@@ -408,6 +415,7 @@ const _dePorteria = {
   Rutas.turno,
   Rutas.cambiarClave,
   Rutas.misTurnos,
+  Rutas.chat,
 };
 
 /// Le avisa a go_router cuando cambia algo que puede obligar a redirigir:
