@@ -698,6 +698,10 @@ function abrirSalaChat(condominioId) {
       event: '*', schema: 'public', table: 'chat_mensajes',
       filter: 'condominio_id=eq.' + condominioId,
     }, () => cargarMensajesChat())
+    .on('postgres_changes', {
+      event: '*', schema: 'public', table: 'chat_reacciones',
+      filter: 'condominio_id=eq.' + condominioId,
+    }, () => cargarMensajesChat())
     .subscribe();
   // Red de seguridad si se cae la conexión en vivo.
   chat.timer = setInterval(() => {
@@ -733,7 +737,7 @@ async function cargarMensajesChat() {
   if (!sala) return;
   const cont = document.getElementById('chatMensajes');
   try {
-    const ms = await api.chatLeer(sala);
+    const [ms, reacs] = await Promise.all([api.chatLeer(sala), api.chatReacciones(sala)]);
     if (sala !== chat.sala) return; // cambió de sala mientras cargaba
     if (ms.length === 0) {
       cont.innerHTML = '<div class="vacio">Aún no hay mensajes. Escribe el primero.</div>';
@@ -755,6 +759,12 @@ async function cargarMensajesChat() {
         { hour: '2-digit', minute: '2-digit' });
       const borrar = soyAdmin
         ? `<button class="chat-borrar" data-id="${escapar(m.id)}" title="Borrar">×</button>` : '';
+      const fichas = ['👍', '✅'].map((e) => {
+        const rs = reacs.filter((r) => r.mensaje_id === m.id && r.emoji === e);
+        const mia = rs.some((r) => r.usuario_id === estado.perfil?.id);
+        const quienes = rs.map((r) => r.usuario_nombre).join(', ');
+        return `<button class="chat-reac ${mia ? 'mia' : ''}" data-id="${escapar(m.id)}" data-e="${e}" title="${escapar(quienes)}">${e}${rs.length ? ' ' + rs.length : ''}</button>`;
+      }).join('');
       return `${sep}
         <div class="chat-msg ${mio ? 'mio' : ''}">
           ${mio ? '' : `<div class="chat-autor">${escapar(m.autor_nombre)} · ${rol}</div>`}
@@ -765,9 +775,18 @@ async function cargarMensajesChat() {
               : (m.texto || '').startsWith('::sticker::')
                 ? stickerHtml(m.texto.slice(11))
                 : `<div class="chat-texto">${escapar(m.texto || '')}</div>`}
+          <div class="chat-reacs">${fichas}</div>
           <div class="chat-hora">${hora} ${borrar}</div>
         </div>`;
     }).join('');
+    cont.querySelectorAll('.chat-reac').forEach((b) => {
+      b.addEventListener('click', async () => {
+        try {
+          await api.chatReaccionar(b.dataset.id, b.dataset.e);
+          cargarMensajesChat();
+        } catch (e) { alert('No se pudo reaccionar: ' + (e.message || e)); }
+      });
+    });
     cont.querySelectorAll('.chat-borrar').forEach((b) => {
       b.addEventListener('click', async () => {
         if (!confirm('¿Borrar este mensaje?')) return;

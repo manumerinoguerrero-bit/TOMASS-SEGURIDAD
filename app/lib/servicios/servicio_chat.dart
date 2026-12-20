@@ -27,7 +27,30 @@ class MensajeChat {
     this.audioRuta,
     this.audioSeg,
     this.fotoRuta,
+    this.reacciones = const {},
+    this.misReacciones = const {},
   });
+
+  /// emoji -> cuántas personas reaccionaron
+  final Map<String, int> reacciones;
+
+  /// los emojis con los que reaccioné yo
+  final Set<String> misReacciones;
+
+  MensajeChat conReacciones(Map<String, int> r, Set<String> mias) => MensajeChat(
+        id: id,
+        autorId: autorId,
+        autorNombre: autorNombre,
+        autorRol: autorRol,
+        tipo: tipo,
+        creadoEn: creadoEn,
+        texto: texto,
+        audioRuta: audioRuta,
+        audioSeg: audioSeg,
+        fotoRuta: fotoRuta,
+        reacciones: r,
+        misReacciones: mias,
+      );
 
   final String id;
   final String autorId;
@@ -69,7 +92,32 @@ class ServicioChat {
       final lista = (filas as List)
           .map((f) => MensajeChat.desdeMapa(Map<String, dynamic>.from(f)))
           .toList();
-      return lista.reversed.toList();
+      final ordenada = lista.reversed.toList();
+
+      // Las reacciones se piden aparte: si todavía no existen en la base, el
+      // chat sigue funcionando igual, solo sin reacciones.
+      try {
+        final rs = await _supabase
+            .rpc('chat_reacciones_de', params: {'p_condominio_id': condominioId})
+            .timeout(Entorno.esperaMaxima);
+        final yo = _supabase.auth.currentUser?.id;
+        final cuentas = <String, Map<String, int>>{};
+        final mias = <String, Set<String>>{};
+        for (final f in (rs as List)) {
+          final m = f['mensaje_id'] as String;
+          final e = f['emoji'] as String;
+          cuentas.putIfAbsent(m, () => {})[e] = (cuentas[m]?[e] ?? 0) + 1;
+          if (f['usuario_id'] == yo) mias.putIfAbsent(m, () => {}).add(e);
+        }
+        return [
+          for (final m in ordenada)
+            cuentas.containsKey(m.id)
+                ? m.conReacciones(cuentas[m.id]!, mias[m.id] ?? {})
+                : m
+        ];
+      } catch (_) {
+        return ordenada;
+      }
     } catch (falla) {
       throw Traductor.traducir(falla);
     }
@@ -133,6 +181,16 @@ class ServicioChat {
     }
   }
 
+  Future<void> reaccionar(String mensajeId, String emoji) async {
+    try {
+      await _supabase.rpc('chat_reaccionar',
+          params: {'p_mensaje_id': mensajeId, 'p_emoji': emoji}).timeout(
+          Entorno.esperaMaxima);
+    } catch (falla) {
+      throw Traductor.traducir(falla);
+    }
+  }
+
   Future<void> borrar(String mensajeId) async {
     try {
       await _supabase
@@ -168,6 +226,17 @@ class ServicioChat {
             event: PostgresChangeEvent.all,
             schema: 'public',
             table: 'chat_mensajes',
+            filter: PostgresChangeFilter(
+              type: PostgresChangeFilterType.eq,
+              column: 'condominio_id',
+              value: condominioId,
+            ),
+            callback: (_) => refrescar(),
+          )
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'chat_reacciones',
             filter: PostgresChangeFilter(
               type: PostgresChangeFilterType.eq,
               column: 'condominio_id',

@@ -124,6 +124,19 @@ const api = {
     if (error) throw error;
   },
 
+  async chatReacciones(condominioId) {
+    const { data, error } = await supabaseClient.rpc('chat_reacciones_de',
+      { p_condominio_id: condominioId });
+    if (error) return []; // la migración 54 puede no estar aplicada todavía
+    return data || [];
+  },
+
+  async chatReaccionar(mensajeId, emoji) {
+    const { error } = await supabaseClient.rpc('chat_reaccionar',
+      { p_mensaje_id: mensajeId, p_emoji: emoji });
+    if (error) throw error;
+  },
+
   async chatBorrar(id) {
     const { error } = await supabaseClient.rpc('chat_borrar', { p_mensaje_id: id });
     if (error) throw error;
