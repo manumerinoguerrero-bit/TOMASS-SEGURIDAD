@@ -307,7 +307,7 @@ async function renderResumen() {
 
 async function renderIngresos() {
   const tbody = document.getElementById('ingresosTbody');
-  tbody.innerHTML = '<tr><td colspan="8" class="cargando">Cargando…</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="9" class="cargando">Cargando…</td></tr>';
   const rango = rangoFechaHora('ingresos');
   try {
     const filas = await api.ingresos({
@@ -317,7 +317,7 @@ async function renderIngresos() {
     });
     estado.ultimasFilas.ingresos = filas;
     if (filas.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="8" class="vacio">No hay ingresos en el período.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" class="vacio">No hay ingresos en el período.</td></tr>';
       return;
     }
     tbody.innerHTML = filas.map((f) => `
@@ -331,12 +331,13 @@ async function renderIngresos() {
           ${f.estado === 'denegado' ? '<span class="badge-rojo">DENEGADO</span>' : ''}
         </td>
         <td>${escapar(f.unidad || '—')}</td>
+        <td><strong>${escapar(f.patente || '—')}</strong></td>
         <td>${escapar(f.autorizado_por || '—')}</td>
         <td>${escapar(f.guardia_nombre || '—')}</td>
       </tr>
     `).join('');
   } catch (e) {
-    tbody.innerHTML = `<tr><td colspan="8" class="vacio error">Error: ${escapar(e.message || String(e))}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" class="vacio error">Error: ${escapar(e.message || String(e))}</td></tr>`;
   }
 }
 
