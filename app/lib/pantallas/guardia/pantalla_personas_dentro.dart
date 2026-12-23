@@ -250,7 +250,11 @@ class _EstadoTarjetaPersona extends ConsumerState<_TarjetaPersona> {
 
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      // OJO: usar el context del propio diálogo (dialogContext). Con el de la
+      // tarjeta, si la lista se recarga mientras el diálogo está abierto, la
+      // tarjeta deja de existir y Navigator.pop falla en silencio: el diálogo
+      // queda pegado y no se puede cerrar.
+      builder: (dialogContext) => AlertDialog(
         title: const Text('¿Marcar salida?'),
         content: Text(
           'Se va a registrar la salida de $nombre con la hora de ahora. '
@@ -260,11 +264,11 @@ class _EstadoTarjetaPersona extends ConsumerState<_TarjetaPersona> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             style: FilledButton.styleFrom(backgroundColor: Colores.grafito),
             child: const Text('Sí, marcar salida'),
           ),
