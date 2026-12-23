@@ -59,6 +59,9 @@ class _EstadoPersonasDentro extends ConsumerState<PantallaPersonasDentro> {
         ],
       ),
       body: personas.when(
+        // Al recargar, mantener la lista en pantalla (no volver al círculo de
+        // carga): así las tarjetas y el diálogo abierto no desaparecen.
+        skipLoadingOnReload: true,
         loading: () => const Center(
           child: CircularProgressIndicator(color: Colores.grafito),
         ),
@@ -248,6 +251,13 @@ class _EstadoTarjetaPersona extends ConsumerState<_TarjetaPersona> {
 
     final nombre = persona['nombre']?.toString() ?? 'esta persona';
 
+    // Se toman ANTES del diálogo: si la lista se recarga mientras el guardia
+    // lee el aviso, esta tarjeta puede desaparecer, y la salida igual se debe
+    // registrar (antes se descartaba en silencio por `!mounted`).
+    final servicio = ref.read(servicioGuardiaProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final contenedor = ProviderScope.containerOf(context);
+
     final ok = await showDialog<bool>(
       context: context,
       // OJO: usar el context del propio diálogo (dialogContext). Con el de la
@@ -275,19 +285,17 @@ class _EstadoTarjetaPersona extends ConsumerState<_TarjetaPersona> {
         ],
       ),
     );
-    if (ok != true || !mounted) return;
+    if (ok != true) return;
 
-    setState(() => _cerrando = true);
-    final messenger = ScaffoldMessenger.of(context);
+    if (mounted) setState(() => _cerrando = true);
     try {
-      await ref.read(servicioGuardiaProvider).registrarSalidaDeMovimiento(
-            movimientoId: movimientoId,
-            idLocal: _nuevoUuidV4(),
-          );
-      ref.invalidate(personasDentroProvider);
-      ref.invalidate(ultimosAccesosProvider);
-      ref.invalidate(resumenProvider);
-      if (!mounted) return;
+      await servicio.registrarSalidaDeMovimiento(
+        movimientoId: movimientoId,
+        idLocal: _nuevoUuidV4(),
+      );
+      contenedor.invalidate(personasDentroProvider);
+      contenedor.invalidate(ultimosAccesosProvider);
+      contenedor.invalidate(resumenProvider);
       messenger.showSnackBar(
         SnackBar(
           content: Text('Salida marcada: $nombre.'),
@@ -295,8 +303,7 @@ class _EstadoTarjetaPersona extends ConsumerState<_TarjetaPersona> {
         ),
       );
     } catch (falla) {
-      if (!mounted) return;
-      setState(() => _cerrando = false);
+      if (mounted) setState(() => _cerrando = false);
       messenger.showSnackBar(
         SnackBar(
           content: Text(Traductor.traducir(falla).mensaje),
