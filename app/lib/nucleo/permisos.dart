@@ -76,6 +76,22 @@ abstract final class PermisosDeLaApp {
       } catch (_) {}
     }
 
+    // 3b) BATERÍA "SIN RESTRICCIONES"
+    //
+    //   Medido en diciembre 2026: en el 100 % de los arranques del rastreo
+    //   (267 en 14 días, 21 guardias) la app NO estaba exenta del ahorro de
+    //   batería. En turnos de 12 h Android la duerme o la mata y el GPS se
+    //   corta. Se pide una sola vez por llamada; si ya está concedido no
+    //   muestra nada.
+    if (Platform.isAndroid) {
+      try {
+        final bat = await Permission.ignoreBatteryOptimizations.status;
+        if (!bat.isGranted) {
+          await Permission.ignoreBatteryOptimizations.request();
+        }
+      } catch (_) {}
+    }
+
     // 4) CÁMARA
     //
     //   Para encomiendas, novedades e ingresos manuales con foto. Mejor

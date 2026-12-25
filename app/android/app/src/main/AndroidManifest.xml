@@ -61,6 +61,12 @@
          durmiendo el proceso aunque el servicio esté declarado. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Para pedirle al guardia, UNA vez, que la app quede "sin restricciones"
+         de batería. En turnos de 12 horas, sin esto Android (sobre todo
+         Xiaomi, Samsung y Motorola) mata la app en segundo plano y se corta el
+         GPS: el servidor cerraba el turno por "sin señal". -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Para los avisos al guardia y al residente (Android 13 o superior),

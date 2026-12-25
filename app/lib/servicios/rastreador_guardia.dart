@@ -242,6 +242,15 @@ class RastreadorGuardia with WidgetsBindingObserver {
         if (!estadoBg.isGranted && !estadoBg.isPermanentlyDenied) {
           await ph.Permission.locationAlways.request();
         }
+        // Sin la exención de batería Android mata la app en turnos largos.
+        // Se pide al abrir el turno (no solo al iniciar sesión, porque el
+        // guardia puede haberlo rechazado o tener la sesión de antes).
+        try {
+          final bat = await ph.Permission.ignoreBatteryOptimizations.status;
+          if (!bat.isGranted && !bat.isPermanentlyDenied) {
+            await ph.Permission.ignoreBatteryOptimizations.request();
+          }
+        } catch (_) {}
       }
 
       // Si cerraron el turno mientras se contestaban los permisos, no
