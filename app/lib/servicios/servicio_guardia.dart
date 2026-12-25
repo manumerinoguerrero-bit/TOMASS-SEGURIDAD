@@ -820,6 +820,20 @@ class ServicioGuardia {
     }
   }
 
+  /// Mueve el turno ABIERTO a otra garita de la misma instalación, sin cerrarlo
+  /// (el guardia no tiene que salir de la app ni sacarse otra selfie).
+  /// [puntoAccesoId] null = cubre todo el condominio.
+  Future<void> cambiarDeGarita(String? puntoAccesoId) async {
+    try {
+      await _supabase
+          .rpc('cambiar_garita_del_turno',
+              params: {'p_punto_acceso_id': puntoAccesoId})
+          .timeout(Entorno.esperaMaxima);
+    } catch (falla) {
+      throw Traductor.traducir(falla);
+    }
+  }
+
   /// Cierra el turno. El guardia deja de recibir avisos de ese puesto.
   Future<void> cerrarTurno({String? notasParaElSiguiente}) async {
     try {

@@ -31,6 +31,7 @@ import '../../config/tema.dart';
 import '../../estado/proveedores.dart';
 import '../../estado/proveedores_guardia.dart';
 import '../../modelos/admin.dart';
+import '../../modelos/guardia.dart' show PuntoAcceso;
 import '../../navegacion/rutas.dart';
 import '../../nucleo/errores.dart';
 import '../../nucleo/formato.dart';
@@ -143,6 +144,144 @@ abstract final class AccionesDeTurno {
     // propio usuario. La navegación al login la hace sola el vigilante de
     // rutas cuando detecta que ya no hay sesión.
     await ref.read(servicioSesionProvider).salir();
+  }
+
+  /// Deja elegir otra garita de la instalación y mueve el turno abierto ahí,
+  /// sin cerrar el turno ni salir de la app. Sirve, por ejemplo, para ir a
+  /// otra garita a hacer rondas con GPS.
+  static Future<void> cambiarDeGarita(BuildContext context, WidgetRef ref) async {
+    final turno = ref.read(miTurnoProvider).valueOrNull;
+    if (turno == null) return;
+
+    List<PuntoAcceso> garitas;
+    try {
+      garitas = await ref.read(puestosDisponiblesProvider.future);
+    } catch (falla) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(Traductor.traducir(falla).mensaje),
+          backgroundColor: Colores.rojo,
+        ),
+      );
+      return;
+    }
+    if (!context.mounted) return;
+
+    // Valor especial para "cubro todo", porque null en el sheet es "cerró".
+    const todo = '__todo__';
+    final elegida = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colores.superficie,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.82,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 16),
+              const Text('¿A qué garita pasás?',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 30),
+                child: Text(
+                  'Tu turno sigue abierto, solo cambia el puesto.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 12.5, height: 1.4, color: Colores.textoSuave),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  children: [
+                    for (final g in garitas)
+                      ListTile(
+                        key: ValueKey(g.id),
+                        onTap: () => Navigator.pop(sheetContext, g.id),
+                        leading: Icon(
+                          Icons.sensor_door_rounded,
+                          color: g.id == turno.puntoAccesoId
+                              ? Colores.verdeOscuro
+                              : Colores.textoTenue,
+                        ),
+                        title: Text(
+                          g.nombre,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: g.id == turno.puntoAccesoId
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                          ),
+                        ),
+                        subtitle:
+                            g.ubicacion == null ? null : Text(g.ubicacion!),
+                        trailing: g.id == turno.puntoAccesoId
+                            ? const Icon(Icons.check_circle_rounded,
+                                color: Colores.verde)
+                            : null,
+                      ),
+                    ListTile(
+                      onTap: () => Navigator.pop(sheetContext, todo),
+                      leading: Icon(
+                        Icons.apartment_rounded,
+                        color: turno.puntoAccesoId == null
+                            ? Colores.verdeOscuro
+                            : Colores.textoTenue,
+                      ),
+                      title: const Text('Todas las garitas',
+                          style: TextStyle(
+                              fontSize: 14.5, fontWeight: FontWeight.w600)),
+                      trailing: turno.puntoAccesoId == null
+                          ? const Icon(Icons.check_circle_rounded,
+                              color: Colores.verde)
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (elegida == null || !context.mounted) return;
+    final nuevoId = elegida == todo ? null : elegida;
+    if (nuevoId == turno.puntoAccesoId) return;
+
+    try {
+      await ref.read(servicioGuardiaProvider).cambiarDeGarita(nuevoId);
+      ref.invalidate(miTurnoProvider);
+      if (!context.mounted) return;
+      final nombre = nuevoId == null
+          ? 'todas las garitas'
+          : garitas.firstWhere((g) => g.id == nuevoId).nombre;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Ahora estás en $nombre.'),
+          backgroundColor: Colores.grafito,
+        ),
+      );
+    } catch (falla) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(Traductor.traducir(falla).mensaje),
+          backgroundColor: Colores.rojo,
+        ),
+      );
+    }
   }
 
   /// Cierra la sesión, para que entre otro guardia con su propio usuario.
@@ -283,6 +422,9 @@ class MenuDelGuardia extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final perfil = ref.watch(perfilProvider).valueOrNull;
     final turno = ref.watch(miTurnoProvider).valueOrNull;
+    // Solo se ofrece cambiar de garita si la instalación tiene más de una.
+    final variasGaritas =
+        (ref.watch(puestosDisponiblesProvider).valueOrNull?.length ?? 0) > 1;
 
     return PopupMenuButton<String>(
       icon: const Icon(Icons.more_vert_rounded),
@@ -291,6 +433,8 @@ class MenuDelGuardia extends ConsumerWidget {
       onSelected: (elegido) {
         // El menú se cierra antes de abrir el cartel de confirmación
         switch (elegido) {
+          case 'garita':
+            AccionesDeTurno.cambiarDeGarita(context, ref);
           case 'turno':
             AccionesDeTurno.cerrarTurno(context, ref);
           case 'clave':
@@ -330,6 +474,17 @@ class MenuDelGuardia extends ConsumerWidget {
         ),
         const PopupMenuDivider(),
 
+        if (turno != null && variasGaritas)
+          const PopupMenuItem<String>(
+            value: 'garita',
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              leading: Icon(Icons.swap_horiz_rounded, size: 20),
+              title: Text('Cambiar de garita'),
+              subtitle: Text('Seguís en turno, pasás a otro puesto'),
+            ),
+          ),
         if (turno != null)
           const PopupMenuItem<String>(
             value: 'turno',
