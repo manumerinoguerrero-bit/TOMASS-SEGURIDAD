@@ -242,6 +242,12 @@ class RastreadorGuardia with WidgetsBindingObserver {
         if (!estadoBg.isGranted && !estadoBg.isPermanentlyDenied) {
           await ph.Permission.locationAlways.request();
         }
+        // Sin esto Android mata la app a media jornada y el turno se cierra
+        // por "sin señal" aunque el guardia siga en su puesto.
+        final estadoBat = await ph.Permission.ignoreBatteryOptimizations.status;
+        if (!estadoBat.isGranted && !estadoBat.isPermanentlyDenied) {
+          await ph.Permission.ignoreBatteryOptimizations.request();
+        }
       }
 
       // Si cerraron el turno mientras se contestaban los permisos, no
