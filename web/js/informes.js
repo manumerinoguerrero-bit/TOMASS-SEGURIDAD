@@ -993,12 +993,21 @@ const InformeMovimientos = {
 
   async render() {
     const cont = document.getElementById('informePanelContenido');
+    const opciones = instalacionesAccesibles().map((i) =>
+      `<option value="${escapar(i.id)}" ${i.id === estado.condominioFiltro ? 'selected' : ''}>${escapar(i.nombre)}</option>`
+    ).join('');
     cont.innerHTML = `
       <h2 style="margin-top:0">Movimientos de acceso del período</h2>
       <p style="color:var(--texto-suave);font-size:13px;margin-top:0">
         Entradas y salidas de personas y vehículos registradas por los guardias.
       </p>
       <div class="informe-filtros">
+        <label>Instalación
+          <select id="mvInstalacion">
+            <option value="" ${!estado.condominioFiltro ? 'selected' : ''}>Todas mis instalaciones</option>
+            ${opciones}
+          </select>
+        </label>
         <label>Desde
           <input type="date" id="mvDesde" value="${haceDiasIso(7)}">
         </label>
@@ -1021,16 +1030,18 @@ const InformeMovimientos = {
       const desdeStr = document.getElementById('mvDesde').value;
       const hastaStr = document.getElementById('mvHasta').value;
       const { desde, hasta } = rangoAConsulta(desdeStr, hastaStr);
-      const filas = await api.ingresos({
-        desde, hasta, condominioId: estado.condominioFiltro,
-      });
+      const condominioId = document.getElementById('mvInstalacion').value || null;
+      const nombreInst = condominioId
+        ? (estado.instalaciones.find((i) => i.id === condominioId)?.nombre || 'Instalación')
+        : 'Todas mis instalaciones';
+      const filas = await api.ingresos({ desde, hasta, condominioId });
       if (filas.length === 0) throw new Error('No hay movimientos en ese período.');
 
       const { jsPDF } = window.jspdf;
       await asegurarEscudo();
       const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
       dibujarCabeceraPdf(doc, 'Movimientos de acceso',
-        `${nombreCondominioActual()} · Del ${fmtFecha(desde)} al ${fmtFecha(hasta)} · ${filas.length} registros`);
+        `${nombreInst} · Del ${fmtFecha(desde)} al ${fmtFecha(hasta)} · ${filas.length} registros`);
       doc.autoTable({
         startY: 44,
         head: [['Fecha', 'Instalación', 'Persona', 'Tipo', 'Sentido', 'Unidad', 'Autorizó', 'Guardia']],
@@ -1043,7 +1054,7 @@ const InformeMovimientos = {
         headStyles: { fillColor: COLOR_GRAFITO_RGB, textColor: 255 },
       });
       dibujarPiePdf(doc);
-      doc.save(`movimientos-${desdeStr}-${hastaStr}.pdf`);
+      doc.save(`movimientos-${nombreInst.replace(/[^a-zA-Z0-9]+/g, '-')}-${desdeStr}-${hastaStr}.pdf`);
       avisoEnPanel('Informe listo.', 'ok');
     } catch (e) {
       console.error(e);
