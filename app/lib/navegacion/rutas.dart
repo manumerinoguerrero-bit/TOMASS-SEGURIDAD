@@ -123,7 +123,13 @@ final rutasProvider = Provider<GoRouter>((ref) {
 
       // ---- Con sesión pero sin saber todavía quién es ----
       final perfil = ref.read(perfilProvider);
-      if (perfil.isLoading || !perfil.hasValue) {
+      //
+      // OJO: mientras se RE-pide la ficha (cada vez que Supabase renueva el
+      // token, o al volver a abrir la app) el valor anterior se conserva, así
+      // que no se manda a "cargando": antes el guardia perdía la pantalla en
+      // la que estaba. Y si la re-consulta falla por falta de señal, se sigue
+      // con la ficha que ya se tenía.
+      if (!perfil.hasValue) {
         return donde == Rutas.cargando ? null : Rutas.cargando;
       }
 
@@ -150,8 +156,18 @@ final rutasProvider = Provider<GoRouter>((ref) {
       // ---- GUARDIA ----
       final turno = ref.read(miTurnoProvider);
 
-      // Todavía averiguando si tiene turno abierto
-      if (turno.isLoading) return donde == Rutas.cargando ? null : Rutas.cargando;
+      // Todavía averiguando si tiene turno abierto (solo la primera vez: al
+      // refrescar se conserva el valor anterior).
+      if (!turno.hasValue && !turno.hasError) {
+        return donde == Rutas.cargando ? null : Rutas.cargando;
+      }
+
+      // La consulta del turno falló (típicamente sin señal) y no hay dato
+      // previo: NO se lo manda a "abrir turno", porque en realidad puede tener
+      // uno abierto. Se queda donde está y se reintenta solo.
+      if (!turno.hasValue && turno.hasError) {
+        return _dePorteria.contains(donde) ? null : Rutas.cargando;
+      }
 
       final tieneTurno = turno.valueOrNull != null;
 

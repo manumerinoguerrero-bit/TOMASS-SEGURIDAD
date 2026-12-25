@@ -64,6 +64,18 @@ abstract final class PermisosDeLaApp {
         }
       } catch (_) {}
 
+      // 2b) SIN RESTRICCIONES DE BATERÍA
+      //
+      //   Es lo que evita que Android mate la app a media jornada. Si la
+      //   matan, se corta el GPS y el servidor cierra el turno por "sin
+      //   señal" aunque el guardia siga en su puesto.
+      try {
+        final bat = await Permission.ignoreBatteryOptimizations.status;
+        if (!bat.isGranted && !bat.isPermanentlyDenied) {
+          await Permission.ignoreBatteryOptimizations.request();
+        }
+      } catch (_) {}
+
       // 3) NOTIFICACIONES (Android 13+ lo exige explícito)
       //
       //   Sin este permiso el foreground service no muestra la notif
