@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Tomass Seguridad — 55 · El cierre automático "sin señal" respeta los turnos de 12 h
 -- ============================================================================
--- ⏳ PREPARADA, NO APLICADA EN EL SERVIDOR. Falta el sí de Manuel.
+-- ✅ APLICADO EN EL SERVIDOR el 2026-12-25 (aprobado por Manuel).
 --
 -- PROBLEMA (25-12-2026)
 --   El turno de Oscar Ponce (07:38) quedó "Cerrado por el sistema: el teléfono
