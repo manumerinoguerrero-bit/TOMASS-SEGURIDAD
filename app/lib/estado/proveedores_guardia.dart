@@ -104,7 +104,11 @@ final puestosDisponiblesProvider = FutureProvider<List<PuntoAcceso>>((ref) {
   return ref.watch(servicioGuardiaProvider).puestosDisponibles();
 });
 
-final miTurnoProvider = FutureProvider<Turno?>((ref) {
+final miTurnoProvider = FutureProvider<Turno?>((ref) async {
+  // Se vuelve a preguntar cada vez que alguien entra o sale. Si no, la consulta
+  // que se hace al abrir la app (cuando todavía no hay sesión) quedaba guardada
+  // con error, y a quien entraba con su turno ya abierto se le pedía abrir otro.
+  if (!ref.watch(haySesionProvider)) return null;
   return ref.watch(servicioGuardiaProvider).miTurnoAbierto();
 });
 
