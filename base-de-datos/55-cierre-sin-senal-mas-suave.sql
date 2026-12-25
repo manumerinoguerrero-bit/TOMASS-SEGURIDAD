@@ -14,7 +14,7 @@
 -- QUÉ CAMBIA (solo la regla a "sin_senal"; "se_fue" y "tiempo_maximo" iguales)
 --   · Hay que haber cumplido un turno completo: más de 12 h (antes 10 h).
 --   · Sin GPS hace más de 2 h (igual que antes).
---   · NUEVO: y el guardia no registró nada en las últimas 2 h (ronda, mensaje
+--   · NUEVO: y el guardia no registró nada en las últimas 2 h (ingreso, ronda, mensaje
 --     de chat, paquete, evento del rastreo). Se mira la hora en que el
 --     SERVIDOR recibió el registro, así que lo que se mandó tarde desde la
 --     cola sin conexión también cuenta como actividad.
@@ -75,6 +75,8 @@ begin
              t.ultima_ubicacion_en,
              (select max(r.creado_en) from public.rondas r
                where r.guardia_id = t.guardia_id and r.creado_en >= t.inicio),
+             (select max(mv.creado_en) from public.movimientos_acceso mv
+               where mv.guardia_id = t.guardia_id and mv.creado_en >= t.inicio),
              (select max(m.creado_en) from public.chat_mensajes m
                where m.autor_id = t.guardia_id and m.creado_en >= t.inicio),
              (select max(p.creado_en) from public.paquetes p
