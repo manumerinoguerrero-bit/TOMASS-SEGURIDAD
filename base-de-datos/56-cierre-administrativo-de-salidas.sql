@@ -15,9 +15,11 @@
 -- autorizado_por_texto='Cierre administrativo 2026-12-26' para poder excluirlas
 -- o mostrarlas aparte en los informes.
 --
--- Pegar en el Editor SQL de Supabase (proyecto condoaccess-pro). Corre en una
--- sola transacción y se ABORTA si el total no coincide con el esperado
--- (587 al 2026-12-26; si hubo movimientos nuevos, ajustar v_esperado).
+-- HORA DE CORTE FIJA: 2026-12-26 19:30 (hora de Chile). Solo se cierra a quien
+-- su ÚLTIMO movimiento sea una entrada anterior al corte. Quien entró o se movió
+-- después (la portería sigue funcionando) NO se toca. Corre en una sola
+-- transacción y se ABORTA si el total supera 587 (lo contado a esa hora); puede
+-- ser menor si algún guardia marcó salidas mientras tanto.
 -- ============================================================================
 
 begin;
@@ -30,7 +32,8 @@ alter table public.movimientos_acceso
 -- ---- 2 · Cierre masivo -----------------------------------------------------
 do $$
 declare
-  v_esperado int := 587;   -- personas adentro contadas el 2026-12-26
+  v_esperado int := 587;   -- tope: personas adentro contadas a las 19:30 del 2026-12-26
+  v_corte timestamptz := timestamp '2026-12-26 19:30' at time zone 'America/Santiago';
   v_insertadas int;
 begin
   with ultimo as (
@@ -76,12 +79,13 @@ begin
            u.calidad_detalle, null, null, now(), 'cierre_administrativo'
       from ultimo u
      where u.sentido = 'entrada'
+       and u.ocurrido_en < v_corte
     returning 1
   )
   select count(*) into v_insertadas from ins;
 
-  if v_insertadas <> v_esperado then
-    raise exception 'Se esperaban % salidas y se insertarían %: no se aplica nada', v_esperado, v_insertadas;
+  if v_insertadas > v_esperado then
+    raise exception 'Tope % y se insertarían %: no se aplica nada', v_esperado, v_insertadas;
   end if;
 end $$;
 
