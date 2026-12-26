@@ -904,3 +904,115 @@ h1, h2, h3 { margin: 0; }
 .chat-reacs { display: flex; gap: 6px; margin-top: 4px; }
 .chat-reac { border: 0; border-radius: 12px; padding: 2px 9px; font-size: 13px; cursor: pointer; background: rgba(255,255,255,.08); color: inherit; }
 .chat-reac.mia { background: rgba(201,162,78,.4); outline: 1px solid #e5c988; }
+
+/* ============================================================================
+   REDISEÑO VISUAL — etapa 1 (solo estilo, reglas nuevas al final del archivo)
+   No se renombra ninguna clase ni se cambia ninguna variable existente.
+   No se aplica nada a: .mapa-grande, .mapa-oculto, .leaflet-*, .marker-guardia,
+   .pin-*, .chat-*, .modal, .foto-modal. No existe @media print: los PDF y el
+   Excel no leen este CSS.
+   ============================================================================ */
+
+:root {
+  --sombra-1: 0 1px 2px rgba(13, 43, 94, 0.10), 0 1px 3px rgba(13, 43, 94, 0.06);
+  --sombra-2: 0 2px 6px rgba(13, 43, 94, 0.12), 0 6px 16px rgba(13, 43, 94, 0.08);
+  --sombra-foco: 0 0 0 3px rgba(42, 90, 176, 0.35);
+  --grad-primario: linear-gradient(180deg, var(--grafito-suave), var(--grafito));
+  --grad-verde: linear-gradient(180deg, #22934F, var(--verde-oscuro));
+  --grad-peligro: linear-gradient(180deg, var(--rojo), var(--rojo-oscuro));
+  --fila-zebra: #F8FAFC;
+  --alto-tactil: 44px;
+  --radio: 10px;
+  --texto-suave-ac: #4B5563; /* 7:1 sobre blanco; --texto-suave no se toca */
+}
+
+/* ---- Barra superior y pestañas ---- */
+.barra-superior {
+  background: linear-gradient(135deg, var(--grafito), var(--grafito-claro));
+  border-bottom: 3px solid var(--dorado);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+}
+.pestana { border-radius: 8px 8px 0 0; }
+.pestana:hover { background: #F3F6FB; }
+.pestana.activa { background: #E8EEF9; }
+
+/* ---- Tarjetas y resumen ---- */
+.card { box-shadow: var(--sombra-1); border-radius: 14px; }
+.kpi {
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-radius: 12px;
+  padding: 12px 6px;
+  box-shadow: var(--sombra-1);
+}
+.kpi-num { font-size: 28px; }
+.kpi-lbl { color: var(--texto-suave-ac); }
+
+/* ---- Botones ---- */
+.btn-primario,
+.caja-login button[type="submit"] {
+  background: var(--grad-primario);
+  border-radius: var(--radio);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+.btn-primario:hover { background: var(--grad-primario); filter: brightness(1.08); }
+.btn-descargar {
+  background: var(--grad-verde);
+  border-radius: var(--radio);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+.btn-descargar:hover { background: var(--grad-verde); filter: brightness(1.08); }
+.btn-descargar.btn-pdf { background: var(--grad-peligro); }
+.btn-descargar.btn-pdf:hover { background: var(--grad-peligro); }
+.btn-descargar:disabled { background: #9CA3AF; box-shadow: none; filter: none; }
+.btn-primario:active, .btn-descargar:active,
+.caja-login button[type="submit"]:active { box-shadow: none; }
+
+/* ---- Filtros: tamaño táctil y foco visible ---- */
+.toolbar input, .toolbar select,
+.informe-filtros input, .informe-filtros select {
+  min-height: var(--alto-tactil);
+  border-color: #CBD2DC;
+  border-radius: var(--radio);
+}
+.toolbar input:focus-visible, .toolbar select:focus-visible,
+.informe-filtros input:focus-visible, .informe-filtros select:focus-visible,
+.pestana:focus-visible, .btn-primario:focus-visible,
+.btn-descargar:focus-visible, .btn-neutro:focus-visible {
+  outline: 2px solid var(--grafito-suave);
+  outline-offset: 2px;
+  box-shadow: var(--sombra-foco);
+}
+
+/* ---- Tablas ---- */
+.tabla-wrap { border-radius: 12px; box-shadow: var(--sombra-1); }
+.tabla tbody tr:nth-child(even) { background: var(--fila-zebra); }
+.tabla tbody tr:hover { background: #EEF3FB; }
+.fila-denegada, .tabla tbody tr.fila-denegada:nth-child(even) { background: #FFF8F8; }
+.tabla td { font-variant-numeric: tabular-nums; }
+.tabla th { color: var(--texto-suave-ac); }
+
+/* ---- Estados: símbolo además del color ---- */
+.chip-estado-abierto::before { content: "● "; }
+.chip-estado-resuelto::before { content: "✓ "; }
+.chip-senal-vivo::before { content: "● "; }
+.chip-senal-demorado::before { content: "▲ "; }
+.chip-senal-frio::before { content: "○ "; }
+
+/* ---- Movimiento sutil, solo con mouse y sin reducir movimiento ---- */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .card, .btn-primario, .btn-descargar { transition: box-shadow 0.15s, transform 0.15s; }
+  .card:hover { box-shadow: var(--sombra-2); }
+  .btn-primario:hover, .btn-descargar:hover { transform: translateY(-1px); }
+  .btn-primario:active, .btn-descargar:active { transform: translateY(0); }
+}
+
+/* ---- Tablet ---- */
+@media (min-width: 721px) and (max-width: 1024px) {
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+}
+
+/* ---- Blindaje: nada de relieve al imprimir ---- */
+@media print {
+  * { box-shadow: none !important; transform: none !important; }
+}

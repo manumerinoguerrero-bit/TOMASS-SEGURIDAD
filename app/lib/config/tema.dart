@@ -40,28 +40,28 @@ class Colores {
 
   /// Dorado corporativo, acento y detalles decorativos.
   static const Color dorado = Color(0xFFC9A24E);
-  static const Color doradoOscuro = Color(0xFFA08234);
+  static const Color doradoOscuro = Color(0xFF8A6D1F);
   static const Color doradoClaro = Color(0xFFE5C988);
 
   // ---- Señales. Cada una significa UNA sola cosa --------------------------
   /// Solo para acceso aprobado.
-  static const Color verde = Color(0xFF27AE60);
+  static const Color verde = Color(0xFF1B7F44);
   static const Color verdeOscuro = Color(0xFF1E7D45);
 
   /// Solo para acceso denegado o peligro.
-  static const Color rojo = Color(0xFFE74C3C);
+  static const Color rojo = Color(0xFFC0392B);
   static const Color rojoOscuro = Color(0xFFB03225);
 
   /// Solo para algo que espera atención: autos en la barrera, paquetes viejos.
-  static const Color naranja = Color(0xFFF39C12);
+  static const Color naranja = Color(0xFFB45F06);
   static const Color naranjaOscuro = Color(0xFFB47409);
 
   // ---- Fondos y textos ----------------------------------------------------
   static const Color fondo = Color(0xFFF4F6FA);
   static const Color superficie = Colors.white;
   static const Color texto = Color(0xFF1A1A2E);
-  static const Color textoSuave = Color(0xFF6B7280);
-  static const Color textoTenue = Color(0xFF9CA3AF);
+  static const Color textoSuave = Color(0xFF4B5563);
+  static const Color textoTenue = Color(0xFF6B7280);
   static const Color linea = Color(0xFFE5E7EB);
 
   /// El rojo del aro del logo. Se usa SOLO al dibujar el logo, en ningún otro
@@ -167,7 +167,7 @@ class Tema {
         shadowColor: Colors.black.withValues(alpha: 0.08),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(Medidas.redondeo),
-          side: BorderSide(color: Colors.black.withValues(alpha: 0.04)),
+          side: const BorderSide(color: Colores.bordeTarjeta),
         ),
       ),
 
@@ -175,7 +175,7 @@ class Tema {
         style: ElevatedButton.styleFrom(
           backgroundColor: Colores.grafito,
           foregroundColor: Colors.white,
-          disabledBackgroundColor: Colores.textoTenue,
+          disabledBackgroundColor: Colores.deshabilitado,
           minimumSize: const Size.fromHeight(Medidas.altoBoton),
           elevation: 2,
           shadowColor: Colores.grafito.withValues(alpha: 0.4),
@@ -235,11 +235,11 @@ class Tema {
             const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(Medidas.redondeoChico),
-          borderSide: const BorderSide(color: Colores.linea),
+          borderSide: const BorderSide(color: Colores.bordeCampo),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(Medidas.redondeoChico),
-          borderSide: const BorderSide(color: Colores.linea),
+          borderSide: const BorderSide(color: Colores.bordeCampo),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(Medidas.redondeoChico),
