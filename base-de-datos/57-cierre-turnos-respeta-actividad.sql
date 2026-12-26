@@ -1,5 +1,5 @@
 -- ============================================================================
--- Tomass Seguridad — 56 · El cierre automático respeta la actividad real
+-- Tomass Seguridad — 57 · El cierre automático respeta la actividad real
 --                          del guardia (rondas, ingresos, encomiendas...)
 -- ============================================================================
 -- ⏳ PENDIENTE: no aplicar hasta que Manuel lo pegue en el Editor SQL.
