@@ -545,8 +545,8 @@ class _EstadoRondas extends ConsumerState<PantallaRondas> {
         SizedBox(
           height: MediaQuery.sizeOf(context).height < 700
               ? 220
-              : (MediaQuery.sizeOf(context).height * 0.45)
-                  .clamp(300.0, 420.0)
+              : (MediaQuery.sizeOf(context).height * 0.53)
+                  .clamp(300.0, 480.0)
                   .toDouble(),
           child: _Mapa(miPos: _miPos, puntos: conGps, marcados: marcados),
         ),
