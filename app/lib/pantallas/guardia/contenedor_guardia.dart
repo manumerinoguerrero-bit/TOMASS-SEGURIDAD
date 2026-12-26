@@ -23,10 +23,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../config/tema.dart';
+import '../../estado/modo_visual.dart';
 import '../../estado/proveedores.dart';
 import '../../estado/proveedores_guardia.dart';
 import '../../nucleo/formato.dart';
 import '../../navegacion/rutas.dart';
+import '../comunes/selector_modo_visual.dart';
 import 'acciones_de_turno.dart';
 
 class ContenedorGuardia extends ConsumerStatefulWidget {
@@ -40,6 +42,10 @@ class ContenedorGuardia extends ConsumerStatefulWidget {
 
 class _EstadoContenedorGuardia extends ConsumerState<ContenedorGuardia>
     with WidgetsBindingObserver {
+  // Los dos temas se arman una sola vez (armarlos cuesta).
+  final ThemeData _temaDia = Tema.claro();
+  final ThemeData _temaNoche = Tema.noche();
+
   @override
   void initState() {
     super.initState();
@@ -209,28 +215,121 @@ class _EstadoContenedorGuardia extends ConsumerState<ContenedorGuardia>
       );
     }
 
-    return Scaffold(
-      body: cuerpoConBanner,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: indiceActual,
-        onDestinationSelected: (i) => _irA(opciones, i),
-        destinations: [
-          for (final o in opciones)
-            NavigationDestination(
-              icon: _ConGlobito(
-                cuantos: avisos[o.ruta] ?? 0,
-                urgente: false,
-                child: Icon(o.iconoApagado),
+    // ---- Celular: barra de abajo con 5 botones ----
+    // Inicio, Ingreso, Rondas y Paquetes van directo. "Más" abre una hoja con
+    // Avisos, Turnos y el selector de modo día/noche. Con 6 botones el texto de
+    // "Paquetes" se partía en dos líneas y su ícono quedaba más arriba.
+    final noche = ref.watch(esNocheProvider);
+    final tema = noche ? _temaNoche : _temaDia;
+    final enInicio = GoRouterState.of(context).matchedLocation == Rutas.panel;
+    final principales = opciones
+        .where((o) => o.ruta != Rutas.incidentes && o.ruta != Rutas.misTurnos)
+        .toList();
+    final enMas = opciones
+        .where((o) => o.ruta == Rutas.incidentes || o.ruta == Rutas.misTurnos)
+        .any((o) => o.ruta == GoRouterState.of(context).matchedLocation);
+    final iPrincipal =
+        principales.indexWhere((o) => o.ruta == opciones[indiceActual].ruta);
+    final indiceBarra =
+        enMas ? principales.length : (iPrincipal < 0 ? 0 : iPrincipal);
+
+    // El tema de noche rige la barra y la pantalla de Inicio. Las demás
+    // pantallas siguen en modo día hasta que se rediseñen una por una.
+    return Theme(
+      data: tema,
+      child: Builder(
+        builder: (contextoTema) => Scaffold(
+          body: Theme(
+            data: enInicio ? tema : _temaDia,
+            child: cuerpoConBanner,
+          ),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: indiceBarra,
+            onDestinationSelected: (i) {
+              if (i == principales.length) {
+                _abrirMas(contextoTema, novedades);
+              } else {
+                _irA(principales, i);
+              }
+            },
+            destinations: [
+              for (final o in principales)
+                NavigationDestination(
+                  icon: _ConGlobito(
+                    cuantos: avisos[o.ruta] ?? 0,
+                    urgente: false,
+                    child: Icon(o.iconoApagado),
+                  ),
+                  selectedIcon: _ConGlobito(
+                    cuantos: avisos[o.ruta] ?? 0,
+                    urgente: false,
+                    child: Icon(o.iconoEncendido),
+                  ),
+                  label: o.nombre,
+                ),
+              NavigationDestination(
+                icon: _ConGlobito(
+                  cuantos: novedades,
+                  urgente: false,
+                  child: const Icon(Icons.menu_rounded),
+                ),
+                selectedIcon: _ConGlobito(
+                  cuantos: novedades,
+                  urgente: false,
+                  child: const Icon(Icons.menu_rounded),
+                ),
+                label: 'Más',
               ),
-              selectedIcon: _ConGlobito(
-                cuantos: avisos[o.ruta] ?? 0,
-                urgente: false,
-                child: Icon(o.iconoEncendido),
-              ),
-              label: o.nombre,
-            ),
-        ],
+            ],
+          ),
+        ),
       ),
+    );
+  }
+
+  /// La hoja de "Más": Avisos, Turnos y el modo día/noche.
+  void _abrirMas(BuildContext contexto, int novedades) {
+    showModalBottomSheet<void>(
+      context: contexto,
+      showDragHandle: true,
+      builder: (hoja) {
+        final p = Paleta.de(hoja);
+        Widget fila(IconData icono, String texto, String ruta, {int avisos = 0}) {
+          return ListTile(
+            leading: _ConGlobito(cuantos: avisos, child: Icon(icono, color: p.acento)),
+            title: Text(
+              texto,
+              style: TextStyle(
+                  fontSize: 15, fontWeight: FontWeight.w600, color: p.texto),
+            ),
+            trailing: Icon(Icons.chevron_right_rounded, color: p.textoSuave),
+            onTap: () {
+              Navigator.of(hoja).pop();
+              context.go(ruta);
+            },
+          );
+        }
+
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                fila(Icons.report_outlined, 'Avisos', Rutas.incidentes,
+                    avisos: novedades),
+                fila(Icons.calendar_month_outlined, 'Mis turnos',
+                    Rutas.misTurnos),
+                Divider(color: p.linea),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 10, 16, 4),
+                  child: SelectorModoVisual(),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

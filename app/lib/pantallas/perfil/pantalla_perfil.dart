@@ -24,6 +24,7 @@ import '../../nucleo/errores.dart';
 import '../../nucleo/formato.dart';
 import '../../servicios/servicio_fotos.dart';
 import '../comunes/componentes.dart';
+import '../comunes/selector_modo_visual.dart';
 
 class PantallaPerfil extends ConsumerStatefulWidget {
   const PantallaPerfil({super.key});
@@ -180,6 +181,11 @@ class _EstadoPerfil extends ConsumerState<PantallaPerfil> {
               Card(
                 child: Column(
                   children: [
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 14, 16, 14),
+                      child: SelectorModoVisual(),
+                    ),
+                    const Divider(),
                     if (_biometriaDisponible)
                       SwitchListTile.adaptive(
                         value: _biometriaActiva,
