@@ -1,51 +1,40 @@
 -- ============================================================================
--- Tomass Seguridad — 57 · El cierre automático respeta la actividad real
---                          del guardia (rondas, ingresos, encomiendas...)
+-- Tomass Seguridad — 57 · El cierre por "tiempo_maximo" respeta la actividad
+--                          real del guardia (versión REDUCIDA)
 -- ============================================================================
 -- ⏳ PENDIENTE: no aplicar hasta que Manuel lo pegue en el Editor SQL.
 --
 -- PROBLEMA
---   Un guardia con turno real de 12 h o más, que sigue trabajando (rondas,
---   ingresos, encomiendas) pero cuyo teléfono mandó el último GPS hace poco
---   más de 2 h, podía ser cerrado por el sistema mientras trabajaba. Y el
---   cierre por "tiempo_maximo" (>13 h) cortaba siempre a las 12 h, aunque
---   hubiera actividad real después.
+--   El cierre por "tiempo_maximo" (turno abierto más de 13 h) cortaba SIEMPRE
+--   a las 12 h (o al último GPS, con tope 12 h), aunque el guardia siguiera
+--   trabajando después (rondas, ingresos, encomiendas, chat).
+--   Dato: de 34 cierres 'tiempo_maximo' en 21 días, ~25 recortaban actividad
+--   posterior a la hora de cierre.
 --
--- QUÉ CAMBIA (solo la función cerrar_turnos_olvidados; nada más)
---   a) 'sin_senal': exige turno de más de 12 h, último GPS hace más de 3 h
---      Y NINGUNA actividad (ingresos/movimientos, rondas y marcas, encomiendas,
---      chat, eventos de rastreo) en las últimas 3 h. Se cierra a la hora de la
---      última actividad o GPS (el que sea más reciente), con tope inicio+14 h.
---   b) 'tiempo_maximo' (>13 h): se cierra a la última actividad o GPS, con
---      piso inicio+12 h y tope inicio+14 h. Sin rastro alguno: inicio+12 h.
+-- QUÉ CAMBIA (solo el bloque tiempo_maximo de cerrar_turnos_olvidados)
+--   tiempo_maximo (>13 h): cierra a
+--       least(inicio + 14 h, greatest(inicio + 12 h, último rastro))
+--   donde "último rastro" usa las MISMAS fuentes de actividad que ya usa la
+--   función vigente en sin_senal: ultima_ubicacion_en, rondas.creado_en,
+--   movimientos_acceso.creado_en, chat_mensajes.creado_en, paquetes.creado_en
+--   y eventos_rastreo.cuando. Piso inicio+12 h, tope inicio+14 h.
+--   Sin ningún rastro: inicio + 12 h (igual que hoy).
 --
--- QUÉ NO CAMBIA
---   · Bloque 'se_fue' (migración 46): idéntico, carácter por carácter.
+-- QUÉ NO CAMBIA (idéntico a producción, leído con pg_get_functiondef el
+--   2026-12-26 en el proyecto ymgadpinqxqkjgxslftg)
+--   · Bloque 'se_fue': idéntico.
+--   · Bloque 'sin_senal': queda COMO ESTÁ EN PRODUCCIÓN (turno >12 h, GPS
+--     callado >2 h y sin actividad >2 h; cierra a la última actividad con
+--     tope inicio+12 h). Esa versión se aplicó a mano el 25-12 desde el
+--     borrador 55; este archivo NO la modifica.
 --   · Orden de evaluación: se_fue → sin_senal → tiempo_maximo.
---   · revoke execute (nadie llama la función salvo el cron y
---     expirar_registros_vencidos, que la sigue llamando; no se toca).
---   · Columnas, restricciones, cron, relevo, cerrar_turno(), panel web.
+--   · revoke execute, cron, relevo, cerrar_turno(), panel web, esquema.
+--   OJO: los archivos 45/46 del repo NO son la función vigente; la vigente es
+--   la de producción, que es la base de este archivo.
 --
--- BASE: la función VIGENTE en el servidor (leída con SELECT el 2026-12-26),
---   que ya traía un sin_senal que mira rondas/ingresos/chat/encomiendas/
---   eventos_rastreo con 2 h. Esta migración conserva esas mismas fuentes de
---   actividad y agrega las horas reales de cada evento (marcas de ronda,
---   ocurrido_en, recibido_en, entregado_en).
---   OJO: el archivo 46 del repo NO es la versión vigente (le falta ese
---   sin_senal con actividad); este archivo la reemplaza por completo.
---
--- Tablas/columnas usadas (verificadas en information_schema, proyecto Tomass):
---   rondas(guardia_id, inicio, cerrada_en, creado_en)
---   marcas_de_ronda(ronda_id, marcado_en)
---   movimientos_acceso(guardia_id, ocurrido_en, creado_en)
---   paquetes(guardia_receptor_id, guardia_entrega_id, recibido_en,
---            entregado_en, creado_en)
---   chat_mensajes(autor_id, creado_en)
---   eventos_rastreo(turno_id, cuando)
---
--- PARA DESHACERLO: volver a pegar la función vigente anterior (se puede
---   obtener con: select pg_get_functiondef('public.cerrar_turnos_olvidados()'::regprocedure);
---   guardarla ANTES de aplicar esta migración).
+-- PARA DESHACERLO: volver a pegar la función vigente anterior. Guardarla ANTES
+--   de aplicar con:
+--   select pg_get_functiondef('public.cerrar_turnos_olvidados()'::regprocedure);
 -- ============================================================================
 
 create or replace function public.cerrar_turnos_olvidados()
@@ -59,7 +48,6 @@ declare
   v_tiempo    int;
   v_se_fue    int;
 begin
-  -- 0) se_fue (migración 46, SIN CAMBIOS)
   with candidatos as (
     select t.id,
            (select min(u.cuando)
@@ -90,67 +78,55 @@ begin
    where t.id = c.id and c.se_fue_en is not null;
   get diagnostics v_se_fue = row_count;
 
-  -- a) sin_senal: turno de más de 12 h, GPS callado hace más de 3 h y
-  --    ninguna actividad en las últimas 3 h. Cierra a la última actividad o GPS.
   with act as (
-    select t.id, r.ultimo_rastro
+    select t.id,
+           greatest(
+             t.ultima_ubicacion_en,
+             (select max(r.creado_en) from public.rondas r
+               where r.guardia_id = t.guardia_id and r.creado_en >= t.inicio),
+             (select max(mv.creado_en) from public.movimientos_acceso mv
+               where mv.guardia_id = t.guardia_id and mv.creado_en >= t.inicio),
+             (select max(m.creado_en) from public.chat_mensajes m
+               where m.autor_id = t.guardia_id and m.creado_en >= t.inicio),
+             (select max(p.creado_en) from public.paquetes p
+               where (p.guardia_receptor_id = t.guardia_id or p.guardia_entrega_id = t.guardia_id)
+                 and p.creado_en >= t.inicio),
+             (select max(e.cuando) from public.eventos_rastreo e where e.turno_id = t.id)
+           ) as ultimo_rastro
       from public.turnos t
-     cross join lateral (
-       select greatest(
-         t.ultima_ubicacion_en,
-         (select max(greatest(x.inicio, x.cerrada_en, x.creado_en)) from public.rondas x
-           where x.guardia_id = t.guardia_id and x.creado_en >= t.inicio),
-         (select max(m.marcado_en) from public.marcas_de_ronda m
-            join public.rondas x on x.id = m.ronda_id
-           where x.guardia_id = t.guardia_id and m.marcado_en >= t.inicio),
-         (select max(greatest(mv.ocurrido_en, mv.creado_en)) from public.movimientos_acceso mv
-           where mv.guardia_id = t.guardia_id and mv.creado_en >= t.inicio),
-         (select max(greatest(p.recibido_en, p.entregado_en, p.creado_en)) from public.paquetes p
-           where (p.guardia_receptor_id = t.guardia_id or p.guardia_entrega_id = t.guardia_id)
-             and p.creado_en >= t.inicio),
-         (select max(c.creado_en) from public.chat_mensajes c
-           where c.autor_id = t.guardia_id and c.creado_en >= t.inicio),
-         (select max(e.cuando) from public.eventos_rastreo e where e.turno_id = t.id)
-       ) as ultimo_rastro
-     ) r
      where t.cerrado_en is null
        and t.inicio < now() - interval '12 hours'
        and t.ultima_ubicacion_en is not null
-       and t.ultima_ubicacion_en < now() - interval '3 hours'
+       and t.ultima_ubicacion_en < now() - interval '2 hours'
   )
   update public.turnos t
-     set cerrado_en = greatest(t.inicio, least(t.inicio + interval '14 hours', a.ultimo_rastro)),
+     set cerrado_en = greatest(t.inicio, least(t.inicio + interval '12 hours', a.ultimo_rastro)),
          cierre_automatico = 'sin_senal',
          notas_entrega = coalesce(nullif(trim(t.notas_entrega), '') || ' | ', '')
                          || 'Cerrado por el sistema: el teléfono dejó de dar señal.'
     from act a
    where t.id = a.id
-     and a.ultimo_rastro < now() - interval '3 hours';
+     and a.ultimo_rastro < now() - interval '2 hours';
   get diagnostics v_sin_senal = row_count;
 
-  -- b) tiempo_maximo: más de 13 h abierto. Cierra a la última actividad o GPS,
-  --    nunca antes de inicio+12 h ni después de inicio+14 h.
+  -- tiempo_maximo (ÚNICO bloque modificado): cierra a la última actividad o GPS,
+  -- nunca antes de inicio+12 h ni después de inicio+14 h.
   with act as (
-    select t.id, r.ultimo_rastro
+    select t.id,
+           greatest(
+             t.ultima_ubicacion_en,
+             (select max(r.creado_en) from public.rondas r
+               where r.guardia_id = t.guardia_id and r.creado_en >= t.inicio),
+             (select max(mv.creado_en) from public.movimientos_acceso mv
+               where mv.guardia_id = t.guardia_id and mv.creado_en >= t.inicio),
+             (select max(m.creado_en) from public.chat_mensajes m
+               where m.autor_id = t.guardia_id and m.creado_en >= t.inicio),
+             (select max(p.creado_en) from public.paquetes p
+               where (p.guardia_receptor_id = t.guardia_id or p.guardia_entrega_id = t.guardia_id)
+                 and p.creado_en >= t.inicio),
+             (select max(e.cuando) from public.eventos_rastreo e where e.turno_id = t.id)
+           ) as ultimo_rastro
       from public.turnos t
-     cross join lateral (
-       select greatest(
-         t.ultima_ubicacion_en,
-         (select max(greatest(x.inicio, x.cerrada_en, x.creado_en)) from public.rondas x
-           where x.guardia_id = t.guardia_id and x.creado_en >= t.inicio),
-         (select max(m.marcado_en) from public.marcas_de_ronda m
-            join public.rondas x on x.id = m.ronda_id
-           where x.guardia_id = t.guardia_id and m.marcado_en >= t.inicio),
-         (select max(greatest(mv.ocurrido_en, mv.creado_en)) from public.movimientos_acceso mv
-           where mv.guardia_id = t.guardia_id and mv.creado_en >= t.inicio),
-         (select max(greatest(p.recibido_en, p.entregado_en, p.creado_en)) from public.paquetes p
-           where (p.guardia_receptor_id = t.guardia_id or p.guardia_entrega_id = t.guardia_id)
-             and p.creado_en >= t.inicio),
-         (select max(c.creado_en) from public.chat_mensajes c
-           where c.autor_id = t.guardia_id and c.creado_en >= t.inicio),
-         (select max(e.cuando) from public.eventos_rastreo e where e.turno_id = t.id)
-       ) as ultimo_rastro
-     ) r
      where t.cerrado_en is null
        and t.inicio < now() - interval '13 hours'
   )
