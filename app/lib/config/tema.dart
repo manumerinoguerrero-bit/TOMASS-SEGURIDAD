@@ -116,6 +116,72 @@ class Medidas {
   static const double altoTexto = 48;
 }
 
+
+/// Colores que cambian entre el modo DÍA y el modo NOCHE.
+///
+/// Las pantallas rediseñadas leen sus colores de acá (según el tema que les
+/// toca) en vez de usar `Colores.*` fijos. Las pantallas que todavía no se
+/// rediseñaron siguen siempre en modo día.
+class Paleta {
+  const Paleta._({
+    required this.noche,
+    required this.fondo,
+    required this.superficie,
+    required this.superficieElevada,
+    required this.texto,
+    required this.textoSuave,
+    required this.linea,
+    required this.acento,
+    required this.verde,
+    required this.naranja,
+    required this.rojo,
+  });
+
+  final bool noche;
+  final Color fondo;
+  final Color superficie;
+  final Color superficieElevada;
+  final Color texto;
+  final Color textoSuave;
+  final Color linea;
+  final Color acento;
+  final Color verde;
+  final Color naranja;
+  final Color rojo;
+
+  static const _dia = Paleta._(
+    noche: false,
+    fondo: Color(0xFFFFFFFF),
+    superficie: Color(0xFFF6F8FB),
+    superficieElevada: Color(0xFFFFFFFF),
+    texto: Color(0xFF0F172A),
+    textoSuave: Color(0xFF5B6679),
+    linea: Color(0xFFE3E8EF),
+    acento: Color(0xFF0E7490),
+    verde: Color(0xFF0B7A45),
+    naranja: Color(0xFFB45F06),
+    rojo: Color(0xFFC0392B),
+  );
+
+  static const _noche = Paleta._(
+    noche: true,
+    fondo: Colores.fondoNoche,
+    superficie: Colores.superficieNoche,
+    superficieElevada: Colores.superficieNocheElevada,
+    texto: Colores.textoNoche,
+    textoSuave: Colores.textoSuaveNoche,
+    linea: Colores.lineaNoche,
+    acento: Color(0xFF22D3EE),
+    verde: Colores.verdeNoche,
+    naranja: Colores.naranjaNoche,
+    rojo: Colores.rojoNoche,
+  );
+
+  /// La paleta que corresponde al tema que rodea a [context].
+  static Paleta de(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? _noche : _dia;
+}
+
 class Tema {
   const Tema._();
 
@@ -396,6 +462,89 @@ class Tema {
           letterSpacing: 1.0,
           color: Colores.textoSuave,
         ),
+      ),
+    );
+  }
+
+  /// Modo NOCHE (azul noche, ahorra batería y no encandila). Parte del tema
+  /// claro y solo cambia colores: tamaños, formas y tipografía son los mismos.
+  static ThemeData noche() {
+    final claro = Tema.claro();
+    final esquema = ColorScheme.fromSeed(
+      seedColor: Colores.grafito,
+      brightness: Brightness.dark,
+      primary: const Color(0xFF22D3EE),
+      onPrimary: const Color(0xFF04111A),
+      secondary: Colores.doradoNoche,
+      surface: Colores.superficieNoche,
+      onSurface: Colores.textoNoche,
+      error: Colores.rojoNoche,
+      onError: Colors.black,
+    );
+    const borde = BorderSide(color: Colores.lineaNoche);
+    return claro.copyWith(
+      brightness: Brightness.dark,
+      colorScheme: esquema,
+      scaffoldBackgroundColor: Colores.fondoNoche,
+      canvasColor: Colores.superficieNoche,
+      appBarTheme: claro.appBarTheme.copyWith(
+        backgroundColor: Colores.fondoNoche,
+        foregroundColor: Colores.textoNoche,
+        systemOverlayStyle: const SystemUiOverlayStyle(
+          statusBarColor: Colores.fondoNoche,
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
+        ),
+        titleTextStyle: GoogleFonts.inter(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
+          color: Colores.textoNoche,
+        ),
+        iconTheme: const IconThemeData(color: Colores.textoNoche),
+      ),
+      cardTheme: claro.cardTheme.copyWith(
+        color: Colores.superficieNoche,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Medidas.redondeo),
+          side: borde,
+        ),
+      ),
+      dividerTheme: const DividerThemeData(
+        color: Colores.lineaNoche,
+        thickness: 1,
+        space: 1,
+      ),
+      navigationBarTheme: claro.navigationBarTheme.copyWith(
+        backgroundColor: Colores.fondoNoche,
+        indicatorColor: const Color(0xFF12303A),
+        elevation: 0,
+        labelTextStyle: WidgetStateProperty.resolveWith((estados) {
+          final activo = estados.contains(WidgetState.selected);
+          return GoogleFonts.inter(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+            color: activo ? const Color(0xFF22D3EE) : Colores.textoSuaveNoche,
+          );
+        }),
+        iconTheme: WidgetStateProperty.resolveWith((estados) {
+          final activo = estados.contains(WidgetState.selected);
+          return IconThemeData(
+            size: 24,
+            color: activo ? const Color(0xFF22D3EE) : Colores.textoSuaveNoche,
+          );
+        }),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: Colores.superficieNoche,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      textTheme: claro.textTheme.apply(
+        bodyColor: Colores.textoNoche,
+        displayColor: Colores.textoNoche,
       ),
     );
   }

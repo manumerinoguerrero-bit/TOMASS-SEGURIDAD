@@ -34,17 +34,57 @@ import '../comunes/componentes.dart';
 import 'acciones_de_turno.dart';
 import 'pantalla_personas_dentro.dart';
 
+/// El menú de turno y sesión (⋮) abre cartelitos que todavía no tienen versión
+/// noche. Se arma siempre con el tema de día para que se lean bien, y solo el
+/// ícono toma el color de la barra.
+class _MenuSiempreClaro extends StatelessWidget {
+  const _MenuSiempreClaro({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final dia = Tema.claro();
+    return Theme(
+      data: dia.copyWith(
+        popupMenuTheme: PopupMenuThemeData(iconColor: color),
+        iconButtonTheme: IconButtonThemeData(
+          style: IconButton.styleFrom(foregroundColor: color),
+        ),
+      ),
+      child: const MenuDelGuardia(),
+    );
+  }
+}
+
 class PantallaPanel extends ConsumerWidget {
   const PantallaPanel({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final p = Paleta.de(context);
     final resumen = ref.watch(resumenProvider);
     final turno = ref.watch(miTurnoProvider).valueOrNull;
     final esAncho = MediaQuery.sizeOf(context).width >= 720;
 
     return Scaffold(
       appBar: AppBar(
+        backgroundColor: p.fondo,
+        foregroundColor: p.texto,
+        surfaceTintColor: Colors.transparent,
+        iconTheme: IconThemeData(color: p.texto),
+        actionsIconTheme: IconThemeData(color: p.texto),
+        titleTextStyle: Theme.of(context)
+            .appBarTheme
+            .titleTextStyle
+            ?.copyWith(color: p.texto),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(2),
+          child: Container(
+            height: 2,
+            color: p.noche ? p.linea : Colores.dorado,
+          ),
+        ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -56,7 +96,7 @@ class PantallaPanel extends ConsumerWidget {
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w400,
-                  color: Colors.white.withValues(alpha: 0.7),
+                  color: p.textoSuave,
                 ),
               ),
           ],
@@ -76,7 +116,7 @@ class PantallaPanel extends ConsumerWidget {
               ref.invalidate(personasDentroProvider);
             },
           ),
-          const MenuDelGuardia(),
+          _MenuSiempreClaro(color: p.texto),
         ],
       ),
       body: RefreshIndicator(
@@ -113,10 +153,10 @@ class PantallaPanel extends ConsumerWidget {
             // los autos se atienden desde la pestaña dedicada y no hace
             // falta que el panel llame la atención sobre eso.
             resumen.when(
-              loading: () => const SizedBox(
+              loading: () => SizedBox(
                 height: 120,
                 child: Center(
-                  child: CircularProgressIndicator(color: Colores.grafito),
+                  child: CircularProgressIndicator(color: p.acento),
                 ),
               ),
               error: (falla, _) => AvisoDeError(
@@ -124,6 +164,23 @@ class PantallaPanel extends ConsumerWidget {
                 alReintentar: () => ref.invalidate(resumenProvider),
               ),
               data: (r) => _Numeros(resumen: r, enFila: esAncho),
+            ),
+
+            const SizedBox(height: 14),
+
+            // Atajo al formulario de ingreso (solo navega; no registra nada).
+            SizedBox(
+              height: 56,
+              child: ElevatedButton(
+                onPressed: () => context.go(Rutas.accesoManual),
+                style: ElevatedButton.styleFrom(
+                  elevation: 0,
+                  backgroundColor: p.acento,
+                  foregroundColor:
+                      p.noche ? const Color(0xFF04111A) : Colors.white,
+                ),
+                child: const Text('REGISTRAR INGRESO'),
+              ),
             ),
 
             const SizedBox(height: 22),
@@ -174,24 +231,25 @@ class _Numeros extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = Paleta.de(context);
     final tarjetas = <Widget>[
       _Numero(
         valor: '${resumen.accesosHoy}',
         etiqueta: 'Accesos hoy',
         icono: Icons.login_rounded,
-        color: Colores.grafito,
+        color: p.acento,
       ),
       _Numero(
         valor: '${resumen.personasDentro}',
         etiqueta: 'Personas dentro',
         icono: Icons.groups_rounded,
-        color: Colores.verde,
+        color: p.verde,
       ),
       _Numero(
         valor: '${resumen.paquetesEnPorteria}',
         etiqueta: 'Paquetes',
         icono: Icons.inventory_2_rounded,
-        color: Colores.naranja,
+        color: p.naranja,
         alerta: resumen.paquetesAtrasados > 0,
         nota: resumen.paquetesAtrasados > 0
             ? '${resumen.paquetesAtrasados} atrasados'
@@ -201,7 +259,7 @@ class _Numeros extends StatelessWidget {
         valor: '${resumen.incidentesAbiertos}',
         etiqueta: 'Novedades',
         icono: Icons.report_rounded,
-        color: resumen.incidentesAbiertos > 0 ? Colores.rojo : Colores.dorado,
+        color: resumen.incidentesAbiertos > 0 ? p.rojo : Colores.dorado,
         alerta: resumen.incidentesAbiertos > 0,
       ),
     ];
@@ -221,8 +279,8 @@ class _Numeros extends StatelessWidget {
       crossAxisCount: 2,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
+      mainAxisSpacing: 10,
+      crossAxisSpacing: 10,
       childAspectRatio: 1.4,
       children: tarjetas,
     );
@@ -248,62 +306,82 @@ class _Numero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Medidas.redondeo),
-        side: BorderSide(
-          color: alerta
-              ? color.withValues(alpha: 0.5)
-              : Colors.black.withValues(alpha: 0.04),
+    final p = Paleta.de(context);
+    // Tarjeta del "centro de mando": barra de color a la izquierda, título en
+    // mayúsculas chicas y el número grande con cifras de ancho fijo.
+    final forma = BorderRadius.circular(Medidas.redondeo - 6);
+    return Container(
+      decoration: BoxDecoration(
+        color: p.superficie,
+        borderRadius: forma,
+        border: Border.all(
+          color: alerta ? color.withValues(alpha: 0.6) : p.linea,
           width: alerta ? 1.5 : 1,
         ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Icon(icono, size: 24, color: color),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  valor,
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    height: 1.1,
-                    letterSpacing: -0.5,
-                    color: color,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  etiqueta,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: Colores.textoSuave,
-                    height: 1.25,
-                  ),
-                ),
-                if (nota != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      nota!,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: color,
+      child: ClipRRect(
+        borderRadius: forma,
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(width: 5, color: color),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(icono, size: 16, color: p.textoSuave),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              etiqueta.toUpperCase(),
+                              maxLines: 2,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
+                                color: p.textoSuave,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
+                      const SizedBox(height: 10),
+                      Text(
+                        valor,
+                        style: TextStyle(
+                          fontSize: 32,
+                          fontWeight: FontWeight.w800,
+                          height: 1.0,
+                          letterSpacing: -0.5,
+                          color: color,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      if (nota != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            nota!,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: color,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-          ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -325,6 +403,7 @@ class _QuienEstaAdentro extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final p = Paleta.de(context);
     final dentro = ref.watch(personasDentroProvider);
 
     return Column(
@@ -337,21 +416,21 @@ class _QuienEstaAdentro extends ConsumerWidget {
             const Spacer(),
             Text(
               '${dentro.valueOrNull?.length ?? 0} personas',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
-                color: Colores.textoSuave,
+                color: p.textoSuave,
               ),
             ),
           ],
         ),
         const SizedBox(height: 9),
         dentro.when(
-          loading: () => const Card(
+          loading: () => Card(
             child: Padding(
               padding: EdgeInsets.symmetric(vertical: 28),
               child: Center(
-                child: CircularProgressIndicator(color: Colores.grafito),
+                child: CircularProgressIndicator(color: p.acento),
               ),
             ),
           ),
@@ -367,7 +446,7 @@ class _QuienEstaAdentro extends ConsumerWidget {
                   padding: EdgeInsets.all(Medidas.margen),
                   child: Text(
                     'No hay nadie registrado dentro de ${ref.watch(palabrasProvider).laInstalacion} ahora mismo.',
-                    style: TextStyle(fontSize: 13, color: Colores.textoSuave),
+                    style: TextStyle(fontSize: 13, color: p.textoSuave),
                   ),
                 ),
               );
@@ -386,24 +465,24 @@ class _QuienEstaAdentro extends ConsumerWidget {
                         width: double.infinity,
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: Colores.naranja.withValues(alpha: 0.1),
+                          color: p.naranja.withValues(alpha: 0.1),
                           borderRadius:
                               BorderRadius.circular(Medidas.redondeoChico),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.schedule_rounded,
-                                size: 17, color: Colores.naranjaOscuro),
+                            Icon(Icons.schedule_rounded,
+                                size: 17, color: p.naranja),
                             const SizedBox(width: 9),
                             Expanded(
                               child: Text(
                                 raros.length == 1
                                     ? '1 persona lleva mucho tiempo adentro. Conviene revisar.'
                                     : '${raros.length} personas llevan mucho tiempo adentro.',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
                                   height: 1.4,
-                                  color: Colores.naranjaOscuro,
+                                  color: p.naranja,
                                 ),
                               ),
                             ),
@@ -456,6 +535,7 @@ class _FilaPersona extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = Paleta.de(context);
     final tipo = persona['persona_tipo']?.toString() ?? 'residente';
     final raro = persona['estadia_inusual'] == true;
     final entro = DateTime.tryParse(persona['entro_en']?.toString() ?? '');
@@ -471,7 +551,7 @@ class _FilaPersona extends StatelessWidget {
       child: Row(
         children: [
           Icon(icono, size: 16,
-              color: raro ? Colores.naranjaOscuro : Colores.textoSuave),
+              color: raro ? p.naranja : p.textoSuave),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -496,7 +576,7 @@ class _FilaPersona extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11,
-                    color: raro ? Colores.naranjaOscuro : Colores.textoSuave,
+                    color: raro ? p.naranja : p.textoSuave,
                   ),
                 ),
               ],
@@ -505,10 +585,10 @@ class _FilaPersona extends StatelessWidget {
           if (persona['patente'] != null)
             Text(
               persona['patente'].toString(),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
-                color: Colores.textoSuave,
+                color: p.textoSuave,
                 fontFeatures: [FontFeature.tabularFigures()],
               ),
             ),
@@ -527,13 +607,14 @@ class _UltimosAccesos extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final p = Paleta.de(context);
     final accesos = ref.watch(ultimosAccesosProvider);
 
     return accesos.when(
-      loading: () => const Card(
+      loading: () => Card(
         child: Padding(
           padding: EdgeInsets.symmetric(vertical: 30),
-          child: Center(child: CircularProgressIndicator(color: Colores.grafito)),
+          child: Center(child: CircularProgressIndicator(color: p.acento)),
         ),
       ),
       error: (falla, _) => AvisoDeError(
@@ -543,12 +624,12 @@ class _UltimosAccesos extends ConsumerWidget {
       ),
       data: (lista) {
         if (lista.isEmpty) {
-          return const Card(
+          return Card(
             child: Padding(
               padding: EdgeInsets.all(Medidas.margen),
               child: Text(
                 'Todavía no hay movimientos registrados hoy.',
-                style: TextStyle(fontSize: 13, color: Colores.textoSuave),
+                style: TextStyle(fontSize: 13, color: p.textoSuave),
               ),
             ),
           );
@@ -576,10 +657,11 @@ class _FilaAcceso extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = Paleta.de(context);
     final m = movimiento;
     final color = m.aprobado
-        ? (m.esEntrada ? Colores.verde : Colores.grafito)
-        : Colores.rojo;
+        ? (m.esEntrada ? p.verde : p.acento)
+        : p.rojo;
 
     // Tocar el registro abre un modal con la ficha completa: RUT sin
     // truncar, autorizador, motivo de denegación, guardia que lo registró,
@@ -645,9 +727,9 @@ class _FilaAcceso extends StatelessWidget {
                       ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: Colores.texto,
+                        color: p.texto,
                       ),
                     ),
                   ),
@@ -662,9 +744,9 @@ class _FilaAcceso extends StatelessWidget {
                     ].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      color: Colores.textoSuave,
+                      color: p.textoSuave,
                     ),
                   ),
                 ),
@@ -676,10 +758,10 @@ class _FilaAcceso extends StatelessWidget {
               padding: const EdgeInsets.only(right: 8),
               child: Text(
                 m.patente!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
-                  color: Colores.textoSuave,
+                  color: p.textoSuave,
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
@@ -709,9 +791,10 @@ class _FilaAcceso extends StatelessWidget {
   }
 
   static Future<void> _abrirDetalle(BuildContext context, Movimiento m) {
+    final p = Paleta.de(context);
     return showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colores.superficie,
+      backgroundColor: p.superficie,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -728,10 +811,11 @@ class _DetalleMovimiento extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = Paleta.de(context);
     final m = movimiento;
     final color = m.aprobado
-        ? (m.esEntrada ? Colores.verde : Colores.grafito)
-        : Colores.rojo;
+        ? (m.esEntrada ? p.verde : p.acento)
+        : p.rojo;
 
     return SafeArea(
       child: Padding(
@@ -747,7 +831,7 @@ class _DetalleMovimiento extends StatelessWidget {
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 18),
                 decoration: BoxDecoration(
-                  color: Colores.linea,
+                  color: p.linea,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -784,9 +868,9 @@ class _DetalleMovimiento extends StatelessWidget {
                       ),
                       Text(
                         m.descripcion,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
-                          color: Colores.textoSuave,
+                          color: p.textoSuave,
                         ),
                       ),
                     ],
@@ -807,29 +891,29 @@ class _DetalleMovimiento extends StatelessWidget {
             const Divider(height: 1),
             const SizedBox(height: 12),
 
-            _fila('Hora', Formato.fechaYHora(m.ocurridoEn)),
+            _fila(p, 'Hora', Formato.fechaYHora(m.ocurridoEn)),
             if (m.rut != null && m.rut!.isNotEmpty)
-              _fila('RUT', Formato.rut(m.rut)),
+              _fila(p, 'RUT', Formato.rut(m.rut)),
             if (m.unidad != null && m.unidad!.isNotEmpty)
-              _fila('Unidad', m.unidad!),
+              _fila(p, 'Unidad', m.unidad!),
             if (m.patente != null && m.patente!.isNotEmpty)
-              _fila('Patente', m.patente!),
+              _fila(p, 'Patente', m.patente!),
             if (m.puntoAcceso != null)
-              _fila('Punto de acceso', m.puntoAcceso!),
+              _fila(p, 'Punto de acceso', m.puntoAcceso!),
             if (m.autorizadoPor != null && m.autorizadoPor!.isNotEmpty)
-              _fila('Autorizó', m.autorizadoPor!),
+              _fila(p, 'Autorizó', m.autorizadoPor!),
             if (m.nombreGuardia != null)
-              _fila('Registrado por', m.nombreGuardia!),
+              _fila(p, 'Registrado por', m.nombreGuardia!),
             if (m.motivoDenegacion != null && m.motivoDenegacion!.isNotEmpty)
-              _fila('Motivo de denegación', m.motivoDenegacion!,
-                  color: Colores.rojo),
+              _fila(p, 'Motivo de denegación', m.motivoDenegacion!,
+                  color: p.rojo),
           ],
         ),
       ),
     );
   }
 
-  Widget _fila(String label, String valor, {Color? color}) {
+  Widget _fila(Paleta p, String label, String valor, {Color? color}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
@@ -839,9 +923,9 @@ class _DetalleMovimiento extends StatelessWidget {
             width: 130,
             child: Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: Colores.textoSuave,
+                color: p.textoSuave,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -851,7 +935,7 @@ class _DetalleMovimiento extends StatelessWidget {
               valor,
               style: TextStyle(
                 fontSize: 13.5,
-                color: color ?? Colores.texto,
+                color: color ?? p.texto,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -919,28 +1003,29 @@ class _EstadoBannerGps extends ConsumerState<_BannerEstadoGps> {
   }
 
   Widget _pintar(BuildContext context, EstadoRastreador estado, DateTime? ultimo) {
+    final p = Paleta.de(context);
     final (color, icono, titulo, detalle) = switch (estado) {
       EstadoRastreador.apagado => (
-          Colores.textoSuave,
+          p.textoSuave,
           Icons.gps_off_outlined,
           'GPS apagado',
           'El rastreador no está corriendo.',
         ),
       EstadoRastreador.bloqueado => (
-          Colores.rojo,
+          p.rojo,
           Icons.location_disabled_rounded,
           'GPS bloqueado',
           'Faltan permisos. Tocá "Abrir ajustes" y activá Ubicación '
               'en Permitir todo el tiempo.',
         ),
       EstadoRastreador.esperandoPrimera => (
-          Colores.naranjaOscuro,
+          p.naranja,
           Icons.gps_not_fixed_rounded,
           'Buscando señal',
           'Puede tardar hasta 1 minuto en dar la primera posición.',
         ),
       EstadoRastreador.activo => (
-          Colores.verde,
+          p.verde,
           Icons.gps_fixed_rounded,
           'GPS activo',
           ultimo == null
@@ -948,7 +1033,7 @@ class _EstadoBannerGps extends ConsumerState<_BannerEstadoGps> {
               : 'Última posición ${_haceCuanto(ultimo)}.',
         ),
       EstadoRastreador.demorado => (
-          Colores.naranjaOscuro,
+          p.naranja,
           Icons.gps_not_fixed_rounded,
           'GPS demorado',
           ultimo == null
@@ -985,10 +1070,10 @@ class _EstadoBannerGps extends ConsumerState<_BannerEstadoGps> {
                 const SizedBox(height: 2),
                 Text(
                   detalle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
                     height: 1.35,
-                    color: Colores.texto,
+                    color: p.texto,
                   ),
                 ),
                 // Cuando el GPS está BLOQUEADO ofrecemos un botón que
@@ -1048,26 +1133,27 @@ class _BannerColaOffline extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final p = Paleta.de(context);
     final conteo = ref.watch(conteoPendientesProvider).valueOrNull ?? 0;
     if (conteo == 0) return const SizedBox.shrink();
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Card(
-        color: Colores.naranjaOscuro.withValues(alpha: 0.12),
+        color: p.naranja.withValues(alpha: 0.12),
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(Medidas.redondeo),
           side: BorderSide(
-            color: Colores.naranjaOscuro.withValues(alpha: 0.35),
+            color: p.naranja.withValues(alpha: 0.35),
           ),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
-              const Icon(Icons.cloud_off_rounded,
-                  color: Colores.naranjaOscuro, size: 22),
+              Icon(Icons.cloud_off_rounded,
+                  color: p.naranja, size: 22),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -1078,18 +1164,18 @@ class _BannerColaOffline extends ConsumerWidget {
                       conteo == 1
                           ? '1 acción esperando internet'
                           : '$conteo acciones esperando internet',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
-                        color: Colores.naranjaOscuro,
+                        color: p.naranja,
                       ),
                     ),
                     const SizedBox(height: 2),
-                    const Text(
+                    Text(
                       'Se van a mandar solas apenas vuelva la señal.',
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: Colores.textoSuave,
+                        color: p.textoSuave,
                       ),
                     ),
                   ],
