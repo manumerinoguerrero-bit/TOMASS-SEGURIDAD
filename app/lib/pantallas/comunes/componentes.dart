@@ -171,10 +171,11 @@ class Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = Paleta.de(context);
     final fondo = sobreFondoOscuro
         ? Colors.white.withValues(alpha: 0.16)
-        : Colores.grafito.withValues(alpha: 0.08);
-    final textoColor = sobreFondoOscuro ? Colors.white : Colores.grafito;
+        : p.texto.withValues(alpha: 0.08);
+    final textoColor = sobreFondoOscuro ? Colors.white : p.texto;
 
     return Container(
       width: tamano,
@@ -185,7 +186,7 @@ class Avatar extends StatelessWidget {
         border: Border.all(
           color: sobreFondoOscuro
               ? Colors.white.withValues(alpha: 0.3)
-              : Colores.linea,
+              : p.linea,
         ),
         image: (fotoUrl != null && fotoUrl!.isNotEmpty)
             ? DecorationImage(
@@ -241,6 +242,7 @@ class FotoDelServidor extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final p = Paleta.de(context);
     Widget marco(Widget dentro) => ClipRRect(
           borderRadius: BorderRadius.circular(redondeo),
           child: SizedBox(width: ancho, height: alto, child: dentro),
@@ -248,18 +250,18 @@ class FotoDelServidor extends ConsumerWidget {
 
     Widget marcador({bool cargando = false}) => marco(
           ColoredBox(
-            color: Colores.grafito.withValues(alpha: 0.06),
+            color: p.texto.withValues(alpha: 0.06),
             child: Center(
               child: cargando
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Colores.textoTenue,
+                        color: p.textoSuave,
                       ),
                     )
-                  : Icon(iconoSiFalta, size: 20, color: Colores.textoTenue),
+                  : Icon(iconoSiFalta, size: 20, color: p.textoSuave),
             ),
           ),
         );
@@ -312,6 +314,7 @@ class ListaVacia extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = Paleta.de(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -322,10 +325,10 @@ class ListaVacia extends StatelessWidget {
               width: 64,
               height: 64,
               decoration: BoxDecoration(
-                color: Colores.grafito.withValues(alpha: 0.06),
+                color: p.texto.withValues(alpha: 0.06),
                 shape: BoxShape.circle,
               ),
-              child: Icon(icono, size: 28, color: Colores.textoTenue),
+              child: Icon(icono, size: 28, color: p.textoSuave),
             ),
             const SizedBox(height: 18),
             Text(
@@ -337,10 +340,10 @@ class ListaVacia extends StatelessWidget {
             Text(
               explicacion,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
                 height: 1.5,
-                color: Colores.textoSuave,
+                color: p.textoSuave,
               ),
             ),
             if (accion != null) ...[
@@ -375,22 +378,22 @@ class AvisoDeError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = Paleta.de(context);
     final contenido = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.error_outline_rounded,
-                color: Colores.rojo, size: 20),
+            Icon(Icons.error_outline_rounded, color: p.rojo, size: 20),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 problema.mensaje,
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 14.5,
-                  color: Colores.texto,
+                  color: p.texto,
                 ),
               ),
             ),
@@ -402,7 +405,7 @@ class AvisoDeError extends StatelessWidget {
             padding: const EdgeInsets.only(left: 30),
             child: Text(
               problema.detalle!,
-              style: const TextStyle(fontSize: 13, color: Colores.textoSuave),
+              style: TextStyle(fontSize: 13, color: p.textoSuave),
             ),
           ),
         ],
@@ -428,9 +431,9 @@ class AvisoDeError extends StatelessWidget {
       width: double.infinity,
       padding: EdgeInsets.all(compacto ? 12 : Medidas.margen),
       decoration: BoxDecoration(
-        color: Colores.superficie,
+        color: p.superficie,
         borderRadius: BorderRadius.circular(Medidas.redondeo),
-        border: Border.all(color: Colores.rojo.withValues(alpha: 0.4)),
+        border: Border.all(color: p.rojo.withValues(alpha: 0.4)),
       ),
       child: contenido,
     );
@@ -452,22 +455,23 @@ class Etiqueta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = Paleta.de(context);
     final (fondo, letra) = switch (tono) {
       TonoEtiqueta.bueno => (
-          Colores.verde.withValues(alpha: 0.14),
-          Colores.verdeOscuro
+          p.verde.withValues(alpha: 0.14),
+          p.noche ? p.verde : Colores.verdeOscuro
         ),
       TonoEtiqueta.espera => (
-          Colores.naranja.withValues(alpha: 0.16),
-          Colores.naranjaOscuro
+          p.naranja.withValues(alpha: 0.16),
+          p.noche ? p.naranja : Colores.naranjaOscuro
         ),
       TonoEtiqueta.malo => (
-          Colores.rojo.withValues(alpha: 0.13),
-          Colores.rojoOscuro
+          p.rojo.withValues(alpha: 0.13),
+          p.noche ? p.rojo : Colores.rojoOscuro
         ),
       TonoEtiqueta.neutro => (
-          Colores.grafito.withValues(alpha: 0.08),
-          Colores.grafito
+          p.texto.withValues(alpha: 0.08),
+          p.texto
         ),
     };
 
@@ -522,7 +526,8 @@ class RelojDelCodigo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final apurado = segundosRestantes <= 10;
-    final color = apurado ? Colores.naranja : Colores.grafito;
+    final p = Paleta.de(context);
+    final color = apurado ? p.naranja : p.texto;
 
     return SizedBox(
       width: tamano,
@@ -536,7 +541,7 @@ class RelojDelCodigo extends StatelessWidget {
             child: CircularProgressIndicator(
               value: fraccion,
               strokeWidth: 4,
-              backgroundColor: Colores.linea,
+              backgroundColor: p.linea,
               valueColor: AlwaysStoppedAnimation(color),
               strokeCap: StrokeCap.round,
             ),
@@ -743,6 +748,7 @@ class SelectorRangoPersonalizado extends StatelessWidget {
       );
     }
     final r = rango!;
+    final p = Paleta.de(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
@@ -773,10 +779,10 @@ class SelectorRangoPersonalizado extends StatelessWidget {
                 Text(
                   "${Formato.fecha(r.desde)} ${Formato.hora(r.desde)} → "
                   "${Formato.fecha(r.hasta)} ${Formato.hora(r.hasta)}",
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: Colores.grafito,
+                    color: p.texto,
                   ),
                 ),
               ],
@@ -786,13 +792,13 @@ class SelectorRangoPersonalizado extends StatelessWidget {
             icon: const Icon(Icons.edit_rounded, size: 18),
             tooltip: "Cambiar",
             onPressed: deshabilitado ? null : () => _elegir(context),
-            color: Colores.grafito,
+            color: p.texto,
           ),
           IconButton(
             icon: const Icon(Icons.close_rounded, size: 18),
             tooltip: "Quitar",
             onPressed: deshabilitado ? null : alQuitar,
-            color: Colores.rojo,
+            color: p.rojo,
           ),
         ],
       ),

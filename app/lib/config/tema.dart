@@ -466,6 +466,35 @@ class Tema {
     );
   }
 
+  /// Modo DÍA del diseño B: igual que el claro, con la barra de arriba blanca
+  /// y una línea fina abajo (como en Inicio). Para las pantallas ya rediseñadas.
+  static ThemeData diaB() {
+    final claro = Tema.claro();
+    return claro.copyWith(
+      scaffoldBackgroundColor: Colors.white,
+      appBarTheme: claro.appBarTheme.copyWith(
+        backgroundColor: Colors.white,
+        foregroundColor: Colores.texto,
+        surfaceTintColor: Colors.transparent,
+        shape: const Border(
+          bottom: BorderSide(color: Colores.dorado, width: 2),
+        ),
+        systemOverlayStyle: const SystemUiOverlayStyle(
+          statusBarColor: Colors.white,
+          statusBarIconBrightness: Brightness.dark,
+          statusBarBrightness: Brightness.light,
+        ),
+        titleTextStyle: GoogleFonts.inter(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
+          color: Colores.texto,
+        ),
+        iconTheme: const IconThemeData(color: Colores.texto),
+      ),
+    );
+  }
+
   /// Modo NOCHE (azul noche, ahorra batería y no encandila). Parte del tema
   /// claro y solo cambia colores: tamaños, formas y tipografía son los mismos.
   static ThemeData noche() {
@@ -546,6 +575,45 @@ class Tema {
         bodyColor: Colores.textoNoche,
         displayColor: Colores.textoNoche,
       ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: const Color(0xFF22D3EE),
+          textStyle: GoogleFonts.inter(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(foregroundColor: Colores.textoNoche),
+      ),
+      chipTheme: claro.chipTheme.copyWith(
+        backgroundColor: Colores.textoNoche.withValues(alpha: 0.10),
+        labelStyle: GoogleFonts.inter(
+          fontSize: 12,
+          color: Colores.textoNoche,
+          fontWeight: FontWeight.w600,
+        ),
+        iconTheme: const IconThemeData(color: Colores.textoNoche),
+      ),
+      inputDecorationTheme: claro.inputDecorationTheme.copyWith(
+        fillColor: Colores.superficieNoche,
+        border: _bordeCampoNoche(Colores.lineaNoche, 1),
+        enabledBorder: _bordeCampoNoche(Colores.lineaNoche, 1),
+        focusedBorder: _bordeCampoNoche(const Color(0xFF22D3EE), 2),
+        errorBorder: _bordeCampoNoche(Colores.rojoNoche, 1.5),
+        focusedErrorBorder: _bordeCampoNoche(Colores.rojoNoche, 2),
+        labelStyle: GoogleFonts.inter(color: Colores.textoSuaveNoche),
+        hintStyle: GoogleFonts.inter(color: Colores.textoTenueNoche),
+        prefixIconColor: Colores.textoSuaveNoche,
+        suffixIconColor: Colores.textoSuaveNoche,
+      ),
     );
   }
+
+  static OutlineInputBorder _bordeCampoNoche(Color color, double ancho) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(Medidas.redondeoChico),
+        borderSide: BorderSide(color: color, width: ancho),
+      );
 }

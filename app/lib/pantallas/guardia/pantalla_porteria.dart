@@ -28,7 +28,7 @@ import '../../nucleo/errores.dart';
 import '../../nucleo/formato.dart';
 import '../../servicios/servicio_fotos.dart';
 import '../comunes/componentes.dart';
-import 'acciones_de_turno.dart';
+import '../comunes/menu_siempre_claro.dart';
 
 /// Genera un UUID v4 válido (formato 8-4-4-4-12 con guiones y los bits
 /// de versión/variant fijos). Se usa para el id_local de paquetes y
@@ -57,12 +57,14 @@ class PantallaPorteria extends ConsumerWidget {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Portería'),
-          actions: const [MenuDelGuardia()],
+          actions: const [MenuSiempreClaro()],
           bottom: TabBar(
-            indicatorColor: Colors.white,
+            indicatorColor: Paleta.de(context).noche
+                ? Paleta.de(context).acento
+                : Paleta.de(context).texto,
             indicatorWeight: 3,
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white.withValues(alpha: 0.6),
+            labelColor: Paleta.de(context).texto,
+            unselectedLabelColor: Paleta.de(context).textoSuave,
             labelStyle: const TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
@@ -282,7 +284,7 @@ class _EstadoRecibir extends ConsumerState<_PestanaRecibir> {
           content: Text(
               'Paquete guardado para $nombre. Queda en el inventario '
               'de portería hasta que lo retire.'),
-          backgroundColor: Colores.verde,
+          backgroundColor: Colores.verdeOscuro,
           duration: const Duration(seconds: 4),
         ),
       );
@@ -297,6 +299,7 @@ class _EstadoRecibir extends ConsumerState<_PestanaRecibir> {
 
   @override
   Widget build(BuildContext context) {
+    final p = Paleta.de(context);
     return ListView(
       padding: const EdgeInsets.all(Medidas.margen),
       children: [
@@ -311,13 +314,13 @@ class _EstadoRecibir extends ConsumerState<_PestanaRecibir> {
             Text('1 · FOTO DEL PAQUETE',
                 style: Theme.of(context).textTheme.labelSmall),
             const SizedBox(width: 7),
-            const Text(
+            Text(
               'OBLIGATORIA',
               style: TextStyle(
                 fontSize: 9.5,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.6,
-                color: Colores.rojo,
+                color: p.rojo,
               ),
             ),
           ],
@@ -328,26 +331,26 @@ class _EstadoRecibir extends ConsumerState<_PestanaRecibir> {
           child: Container(
             height: 150,
             decoration: BoxDecoration(
-              color: Colores.grafito.withValues(alpha: 0.04),
+              color: p.texto.withValues(alpha: 0.04),
               borderRadius: BorderRadius.circular(Medidas.redondeo),
               border: Border.all(
-                color: _foto == null ? Colores.rojo : Colores.verde,
+                color: _foto == null ? p.rojo : p.verde,
                 width: 1.6,
               ),
             ),
             child: _foto == null
-                ? const Column(
+                ? Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(Icons.photo_camera_rounded,
-                          size: 30, color: Colores.textoSuave),
+                          size: 30, color: p.textoSuave),
                       SizedBox(height: 9),
                       Text(
                         'Tocá para fotografiar el paquete',
                         style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,
-                          color: Colores.textoSuave,
+                          color: p.textoSuave,
                         ),
                       ),
                     ],
@@ -418,7 +421,7 @@ class _EstadoRecibir extends ConsumerState<_PestanaRecibir> {
           Card(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(Medidas.redondeo),
-              side: const BorderSide(color: Colores.verde, width: 1.8),
+              side: BorderSide(color: p.verde, width: 1.8),
             ),
             child: ListTile(
               leading: Avatar(
@@ -479,8 +482,8 @@ class _EstadoRecibir extends ConsumerState<_PestanaRecibir> {
                         horizontal: 14, vertical: 8),
                     child: Row(
                       children: [
-                        const Icon(Icons.history_rounded,
-                            size: 15, color: Colores.textoSuave),
+                        Icon(Icons.history_rounded,
+                            size: 15, color: p.textoSuave),
                         const SizedBox(width: 6),
                         Text(
                           'Escritos antes',
@@ -488,7 +491,7 @@ class _EstadoRecibir extends ConsumerState<_PestanaRecibir> {
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.8,
-                            color: Colores.textoSuave,
+                            color: p.textoSuave,
                           ),
                         ),
                       ],
@@ -696,13 +699,13 @@ class _EstadoRecibir extends ConsumerState<_PestanaRecibir> {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Colores.grafito.withValues(alpha: 0.05),
+            color: p.texto.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(Medidas.redondeoChico),
           ),
-          child: const Row(
+          child: Row(
             children: [
               Icon(Icons.inventory_2_outlined,
-                  size: 17, color: Colores.grafito),
+                  size: 17, color: p.texto),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -711,7 +714,7 @@ class _EstadoRecibir extends ConsumerState<_PestanaRecibir> {
                   style: TextStyle(
                     fontSize: 12.5,
                     height: 1.4,
-                    color: Colores.textoSuave,
+                    color: p.textoSuave,
                   ),
                 ),
               ),
@@ -733,7 +736,7 @@ class _EstadoRecibir extends ConsumerState<_PestanaRecibir> {
               : const Icon(Icons.save_rounded, size: 21),
           label: Text(_guardando ? 'Guardando…' : 'Guardar paquete'),
           style: ElevatedButton.styleFrom(
-            backgroundColor: Colores.verde,
+            backgroundColor: p.verde,
             minimumSize: const Size.fromHeight(Medidas.altoBotonGigante),
             textStyle: const TextStyle(
                 fontSize: 17, fontWeight: FontWeight.w800),
@@ -761,11 +764,12 @@ class _EstadoInventario extends ConsumerState<_PestanaInventario> {
 
   @override
   Widget build(BuildContext context) {
+    final p = Paleta.de(context);
     final inventario = ref.watch(inventarioPaquetesProvider);
 
     return inventario.when(
-      loading: () => const Center(
-        child: CircularProgressIndicator(color: Colores.grafito),
+      loading: () => Center(
+        child: CircularProgressIndicator(color: p.acento),
       ),
       error: (falla, _) => Padding(
         padding: const EdgeInsets.all(Medidas.margen),
@@ -814,22 +818,22 @@ class _EstadoInventario extends ConsumerState<_PestanaInventario> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(11),
                   decoration: BoxDecoration(
-                    color: Colores.rojo.withValues(alpha: 0.09),
+                    color: p.rojo.withValues(alpha: 0.09),
                     borderRadius: BorderRadius.circular(Medidas.redondeoChico),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.schedule_rounded,
-                          size: 17, color: Colores.rojoOscuro),
+                      Icon(Icons.schedule_rounded,
+                          size: 17, color: p.rojo),
                       const SizedBox(width: 9),
                       Expanded(
                         child: Text(
                           atrasados == 1
                               ? '1 paquete lleva más de una semana en portería.'
                               : '$atrasados paquetes llevan más de una semana en portería.',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
-                            color: Colores.rojoOscuro,
+                            color: p.rojo,
                           ),
                         ),
                       ),
@@ -875,6 +879,7 @@ class _TarjetaInventario extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final p = Paleta.de(context);
     final atrasado = paquete['alerta_antiguedad'] == true;
     final dias = (paquete['dias_en_porteria'] as num?)?.toInt() ?? 0;
     final recibido = DateTime.tryParse(paquete['recibido_en']?.toString() ?? '');
@@ -883,7 +888,7 @@ class _TarjetaInventario extends ConsumerWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Medidas.redondeo),
         side: BorderSide(
-          color: atrasado ? Colores.rojo : Colores.linea,
+          color: atrasado ? p.rojo : p.linea,
           width: atrasado ? 1.5 : 1,
         ),
       ),
@@ -918,8 +923,8 @@ class _TarjetaInventario extends ConsumerWidget {
                     ].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 12, color: Colores.textoSuave),
+                    style: TextStyle(
+                        fontSize: 12, color: p.textoSuave),
                   ),
                   const SizedBox(height: 6),
                   Row(
@@ -934,10 +939,14 @@ class _TarjetaInventario extends ConsumerWidget {
                       ),
                       if (recibido != null) ...[
                         const SizedBox(width: 7),
-                        Text(
-                          Formato.cuandoRelativo(recibido),
-                          style: const TextStyle(
-                              fontSize: 11, color: Colores.textoTenue),
+                        Flexible(
+                          child: Text(
+                            Formato.cuandoRelativo(recibido),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 11, color: p.textoSuave),
+                          ),
                         ),
                       ],
                     ],
@@ -949,7 +958,7 @@ class _TarjetaInventario extends ConsumerWidget {
             ElevatedButton(
               onPressed: () => _abrirEntrega(context, ref, paquete),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colores.verde,
+                backgroundColor: p.verde,
                 minimumSize: const Size(0, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 textStyle: const TextStyle(
@@ -979,7 +988,7 @@ Future<void> _abrirEntrega(
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colores.superficie,
+    backgroundColor: Paleta.de(context).superficie,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
@@ -1106,7 +1115,7 @@ class _EstadoEntrega extends ConsumerState<_HojaDeEntrega> {
                     'la red (${widget.paquete['residente']}).'
                 : 'Paquete entregado a ${widget.paquete['residente']}.',
           ),
-          backgroundColor: enCola ? Colores.naranja : Colores.verde,
+          backgroundColor: enCola ? Colores.naranjaOscuro : Colores.verdeOscuro,
         ),
       );
     } catch (falla) {
@@ -1121,6 +1130,7 @@ class _EstadoEntrega extends ConsumerState<_HojaDeEntrega> {
   @override
   Widget build(BuildContext context) {
     final p = widget.paquete;
+    final pal = Paleta.de(context);
 
     return Padding(
       padding: EdgeInsets.only(
@@ -1139,7 +1149,7 @@ class _EstadoEntrega extends ConsumerState<_HojaDeEntrega> {
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 18),
                   decoration: BoxDecoration(
-                    color: Colores.linea,
+                    color: pal.linea,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -1167,22 +1177,22 @@ class _EstadoEntrega extends ConsumerState<_HojaDeEntrega> {
                 onChanged: _guardando
                     ? null
                     : (v) => setState(() => _loRetiraOtro = v),
-                activeThumbColor: Colores.naranja,
+                activeThumbColor: pal.naranja,
                 contentPadding: EdgeInsets.zero,
                 title: const Text(
                   'Lo retira otra persona',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                 ),
-                subtitle: const Text(
+                subtitle: Text(
                   'Un familiar, la nana, el conserje',
-                  style: TextStyle(fontSize: 12, color: Colores.textoSuave),
+                  style: TextStyle(fontSize: 12, color: pal.textoSuave),
                 ),
               ),
 
               if (_loRetiraOtro) ...[
                 const SizedBox(height: 4),
                 if (_sugerenciasRetiro.isNotEmpty) ...[
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.only(bottom: 6, top: 2),
                     child: Text(
                       'YA RETIRARON ANTES ACÁ',
@@ -1190,7 +1200,7 @@ class _EstadoEntrega extends ConsumerState<_HojaDeEntrega> {
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.2,
-                        color: Colores.textoSuave,
+                        color: pal.textoSuave,
                       ),
                     ),
                   ),
@@ -1217,9 +1227,9 @@ class _EstadoEntrega extends ConsumerState<_HojaDeEntrega> {
                                           offset: nombre.length);
                                 },
                           backgroundColor:
-                              Colores.naranja.withValues(alpha: 0.08),
+                              pal.naranja.withValues(alpha: 0.08),
                           side: BorderSide(
-                            color: Colores.naranja.withValues(alpha: 0.35),
+                            color: pal.naranja.withValues(alpha: 0.35),
                           ),
                           visualDensity: VisualDensity.compact,
                         ),
@@ -1241,17 +1251,17 @@ class _EstadoEntrega extends ConsumerState<_HojaDeEntrega> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: Colores.naranja.withValues(alpha: 0.09),
+                    color: pal.naranja.withValues(alpha: 0.09),
                     borderRadius: BorderRadius.circular(Medidas.redondeoChico),
                   ),
                   child: Text(
                     'Queda registrado que la entrega la recibió otra persona, '
                     'con su nombre. Sirve como respaldo si después el '
                     '${ref.read(palabrasProvider).elHabitante} reclama.',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       height: 1.4,
-                      color: Colores.naranjaOscuro,
+                      color: pal.naranja,
                     ),
                   ),
                 ),
@@ -1349,7 +1359,7 @@ class _EstadoEntrega extends ConsumerState<_HojaDeEntrega> {
                     : const Icon(Icons.check_rounded, size: 22),
                 label: Text(_guardando ? 'Guardando…' : 'CONFIRMAR ENTREGA'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colores.verde,
+                  backgroundColor: pal.verde,
                   minimumSize: const Size.fromHeight(Medidas.altoBotonGigante),
                   textStyle: const TextStyle(
                       fontSize: 17, fontWeight: FontWeight.w800),
@@ -1415,6 +1425,7 @@ class _FotoEntrega extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = Paleta.de(context);
     if (foto == null) {
       return OutlinedButton.icon(
         onPressed: alSacar,
@@ -1422,7 +1433,7 @@ class _FotoEntrega extends StatelessWidget {
         label: const Text('Sacar foto'),
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(double.infinity, Medidas.altoBoton),
-          foregroundColor: Colores.textoSuave,
+          foregroundColor: pal.textoSuave,
         ),
       );
     }
@@ -1440,7 +1451,7 @@ class _FotoEntrega extends StatelessWidget {
         ),
         TextButton(
           onPressed: alQuitar,
-          style: TextButton.styleFrom(foregroundColor: Colores.rojo),
+          style: TextButton.styleFrom(foregroundColor: pal.rojo),
           child: const Text('Quitar'),
         ),
       ],
