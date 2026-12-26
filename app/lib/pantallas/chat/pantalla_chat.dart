@@ -22,11 +22,127 @@ import '../../nucleo/errores.dart';
 import '../../nucleo/formato.dart';
 import '../../servicios/servicio_chat.dart';
 
-// Estilo nocturno del chat
-const _fondo = Color(0xFF0E1525);
-const _burbujaAjena = Color(0xFF1F2A44);
-const _burbujaMia = Color(0xFF2A5AB0);
-const _textoClaro = Color(0xFFE8ECF4);
+/// Colores del chat (estilo C: verde y gris, tipo mensajería). Hay una versión
+/// de noche y una de día; se elige sola según el modo de la app.
+class _PaletaChat {
+  const _PaletaChat({
+    required this.fondo,
+    required this.barra,
+    required this.ajena,
+    required this.mia,
+    required this.texto,
+    required this.suave,
+    required this.chip,
+    required this.guardia,
+    required this.administracion,
+    required this.cliente,
+  });
+
+  final Color fondo;
+  final Color barra;
+  final Color ajena;
+  final Color mia;
+  final Color texto;
+  final Color suave;
+  final Color chip;
+  final Color guardia;
+  final Color administracion;
+  final Color cliente;
+
+  static const _noche = _PaletaChat(
+    fondo: Color(0xFF0B141A),
+    barra: Color(0xFF1F2C34),
+    ajena: Color(0xFF202C33),
+    mia: Color(0xFF005C4B),
+    texto: Color(0xFFE9EDEF),
+    suave: Color(0xFF8696A0),
+    chip: Color(0x1FFFFFFF),
+    guardia: Color(0xFF53BDEB),
+    administracion: Color(0xFFE5C988),
+    cliente: Color(0xFF6FD6A8),
+  );
+
+  static const _dia = _PaletaChat(
+    fondo: Color(0xFFEFEAE2),
+    barra: Color(0xFFF0F2F5),
+    ajena: Color(0xFFFFFFFF),
+    mia: Color(0xFFD9FDD3),
+    texto: Color(0xFF111B21),
+    suave: Color(0xFF667781),
+    chip: Color(0x14000000),
+    guardia: Color(0xFF027EB5),
+    administracion: Color(0xFF8A6D1F),
+    cliente: Color(0xFF1B7F44),
+  );
+
+  static _PaletaChat de(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? _noche : _dia;
+
+  Color nombreDe(String rol) => switch (rol) {
+        'administrador' => administracion,
+        'mandante' => cliente,
+        _ => guardia,
+      };
+}
+
+/// Color de cada sticker (solo para dibujarlo; lo que se envía no cambia).
+const _coloresSticker = <String, Color>{
+  '👍': Color(0xFF2E7D5B),
+  '✅': Color(0xFF1F8A70),
+  '🟢': Color(0xFF2F9E44),
+  '🕔': Color(0xFFB7791F),
+  '🚨': Color(0xFFC0392B),
+  '📦': Color(0xFF8A6D1F),
+  '🚗': Color(0xFF2B6CB0),
+  '🙏': Color(0xFF6B46C1),
+};
+
+/// Tarjeta de sticker: color de fondo con relieve suave, emoji grande y texto.
+class _TarjetaSticker extends StatelessWidget {
+  const _TarjetaSticker({
+    required this.emoji,
+    required this.frase,
+    this.grande = false,
+  });
+
+  final String emoji;
+  final String frase;
+  final bool grande;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _coloresSticker[emoji] ?? const Color(0xFF2E7D5B);
+    return Container(
+      width: grande ? 140 : 84,
+      padding: EdgeInsets.symmetric(vertical: grande ? 10 : 8, horizontal: 4),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [c, c.withValues(alpha: 0.8)],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(color: Color(0x59000000), offset: Offset(0, 3)),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(emoji, style: TextStyle(fontSize: grande ? 64 : 32)),
+          const SizedBox(height: 2),
+          if (frase.isNotEmpty)
+            Text(frase,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: grande ? 15 : 11,
+                    fontWeight: FontWeight.w800)),
+        ],
+      ),
+    );
+  }
+}
 
 /// Los stickers viajan como texto con esta marca al principio (no hace falta
 /// tocar la base de datos). Al mostrarlos se dibujan grandes, sin la marca.
@@ -42,6 +158,12 @@ const _stickers = <(String, String)>[
   ('🚗', 'Vehículo en portería'),
   ('🙏', 'Gracias'),
 ];
+
+final _estiloBotonVerde = IconButton.styleFrom(
+  backgroundColor: const Color(0xFF00A884),
+  foregroundColor: Colors.white,
+  minimumSize: const Size(48, 48),
+);
 
 final servicioChatProvider = Provider<ServicioChat>(
   (ref) => ServicioChat(ref.watch(supabaseProvider)),
@@ -145,7 +267,7 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
   void _elegirSticker(String sala) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: _burbujaAjena,
+      backgroundColor: _PaletaChat.de(context).barra,
       builder: (c) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -160,22 +282,7 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
                     Navigator.pop(c);
                     _mandarSticker(sala, st);
                   },
-                  child: Container(
-                    width: 92,
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    decoration: BoxDecoration(
-                      color: _fondo,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Column(children: [
-                      Text(st.$1, style: const TextStyle(fontSize: 34)),
-                      const SizedBox(height: 4),
-                      Text(st.$2,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                              color: _textoClaro, fontSize: 11.5)),
-                    ]),
-                  ),
+                  child: _TarjetaSticker(emoji: st.$1, frase: st.$2),
                 ),
             ],
           ),
@@ -278,8 +385,10 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
     final esAdmin =
         ref.watch(perfilProvider).valueOrNull?.rol == RolUsuario.administrador;
 
+    final p = _PaletaChat.de(context);
+
     return Scaffold(
-      backgroundColor: _fondo,
+      backgroundColor: p.fondo,
       appBar: AppBar(title: const Text('Chat de la instalación')),
       body: instalaciones.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -328,9 +437,9 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
                       _alFinal();
                     }
                     if (ms.isEmpty) {
-                      return const Center(
+                      return Center(
                         child: Text('Aún no hay mensajes. Escribe el primero.',
-                            style: TextStyle(color: Colores.textoTenue)),
+                            style: TextStyle(color: p.suave)),
                       );
                     }
                     return ListView.builder(
@@ -357,8 +466,9 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
               ),
               SafeArea(
                 top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                child: Container(
+                  color: p.barra,
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
                   child: _grabando
                       ? Row(children: [
                           const Icon(Icons.fiber_manual_record,
@@ -371,6 +481,7 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
                                   _terminarAudio(sala, enviar: false),
                               child: const Text('Cancelar')),
                           IconButton.filled(
+                            style: _estiloBotonVerde,
                             onPressed: () => _terminarAudio(sala, enviar: true),
                             icon: const Icon(Icons.send_rounded),
                             tooltip: 'Enviar audio',
@@ -396,10 +507,28 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
                           maxLines: 4,
                           maxLength: 2000,
                           textCapitalization: TextCapitalization.sentences,
-                          decoration: const InputDecoration(
+                          style: TextStyle(color: p.texto),
+                          decoration: InputDecoration(
                             hintText: 'Escribe un mensaje…',
+                            hintStyle: TextStyle(color: p.suave),
                             counterText: '',
                             isDense: true,
+                            filled: true,
+                            fillColor: p.ajena,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 14),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(24),
+                              borderSide: BorderSide.none,
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(24),
+                              borderSide: BorderSide.none,
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(24),
+                              borderSide: BorderSide.none,
+                            ),
                           ),
                         ),
                       ),
@@ -408,11 +537,13 @@ class _EstadoPantallaChat extends ConsumerState<PantallaChat> {
                         valueListenable: _texto,
                         builder: (_, v, __) => v.text.trim().isEmpty
                             ? IconButton.filled(
+                                style: _estiloBotonVerde,
                                 onPressed: _enviando ? null : _empezarAudio,
                                 icon: const Icon(Icons.mic_rounded),
                                 tooltip: 'Grabar nota de voz',
                               )
                             : IconButton.filled(
+                                style: _estiloBotonVerde,
                                 onPressed:
                                     _enviando ? null : () => _enviar(sala),
                                 icon: const Icon(Icons.send_rounded),
@@ -452,15 +583,27 @@ class _Burbuja extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final color = mio ? _burbujaMia : _burbujaAjena;
-    const tinta = _textoClaro;
+    final p = _PaletaChat.de(context);
+    final esSticker = mensaje.tipo == 'texto' &&
+        (mensaje.texto ?? '').startsWith(_marcaSticker);
+    final color = esSticker
+        ? Colors.transparent
+        : (mio ? p.mia : p.ajena);
+    final tinta = p.texto;
     return Column(
       children: [
         if (nuevoDia)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(Formato.diaCompleto(mensaje.creadoEn),
-                style: const TextStyle(color: Colores.textoTenue, fontSize: 12)),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              decoration: BoxDecoration(
+                color: p.barra,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(Formato.diaCompleto(mensaje.creadoEn),
+                  style: TextStyle(color: p.suave, fontSize: 12)),
+            ),
           ),
         Align(
           alignment: mio ? Alignment.centerRight : Alignment.centerLeft,
@@ -486,12 +629,14 @@ class _Burbuja extends ConsumerWidget {
                   },
             child: Container(
               margin: const EdgeInsets.symmetric(vertical: 3),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: esSticker
+                  ? EdgeInsets.zero
+                  : const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
               constraints: BoxConstraints(
-                  maxWidth: MediaQuery.sizeOf(context).width * 0.8),
+                  maxWidth: MediaQuery.sizeOf(context).width * 0.82),
               decoration: BoxDecoration(
                 color: color,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(18),
                 border: null,
               ),
               child: Column(
@@ -500,10 +645,10 @@ class _Burbuja extends ConsumerWidget {
                   if (!mio)
                     Text(
                       '${Formato.nombreCorto(mensaje.autorNombre)} · $_rotulo',
-                      style: const TextStyle(
-                          fontSize: 11.5,
+                      style: TextStyle(
+                          fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: Colores.doradoClaro),
+                          color: p.nombreDe(mensaje.autorRol)),
                     ),
                   if (mensaje.tipo == 'foto')
                     _FotoChat(ruta: mensaje.fotoRuta)
@@ -517,7 +662,7 @@ class _Burbuja extends ConsumerWidget {
                         texto: mensaje.texto!.substring(_marcaSticker.length))
                   else
                     Text(mensaje.texto ?? '',
-                        style: TextStyle(color: tinta, fontSize: 15)),
+                        style: TextStyle(color: tinta, fontSize: 16)),
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -547,7 +692,7 @@ class _Burbuja extends ConsumerWidget {
                     alignment: Alignment.bottomRight,
                     child: Text(Formato.hora(mensaje.creadoEn),
                         style: TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 12,
                             color: tinta.withValues(alpha: 0.6))),
                   ),
                 ],
@@ -658,7 +803,7 @@ class _EstadoAudioChat extends ConsumerState<_AudioChat> {
   }
 }
 
-/// Sticker: emoji grande con su texto corto debajo.
+/// Sticker recibido: la misma tarjeta de color, en grande.
 class _StickerChat extends StatelessWidget {
   const _StickerChat({required this.texto});
 
@@ -669,16 +814,7 @@ class _StickerChat extends StatelessWidget {
     final i = texto.indexOf(' ');
     final emoji = i < 0 ? texto : texto.substring(0, i);
     final frase = i < 0 ? '' : texto.substring(i + 1);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(emoji, style: const TextStyle(fontSize: 56)),
-        if (frase.isNotEmpty)
-          Text(frase,
-              style: const TextStyle(
-                  color: _textoClaro, fontSize: 14, fontWeight: FontWeight.w700)),
-      ],
-    );
+    return _TarjetaSticker(emoji: emoji, frase: frase, grande: true);
   }
 }
 
@@ -698,23 +834,23 @@ class _FichaReaccion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = _PaletaChat.de(context);
     return GestureDetector(
       onTap: alTocar,
+      behavior: HitTestBehavior.opaque,
       child: Container(
-        margin: const EdgeInsets.only(top: 4, right: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        margin: const EdgeInsets.only(top: 6, right: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: mia
-              ? Colores.dorado.withValues(alpha: 0.35)
-              : Colors.white.withValues(alpha: cuantos > 0 ? 0.14 : 0.05),
-          borderRadius: BorderRadius.circular(12),
+          color: mia ? Colores.dorado.withValues(alpha: 0.35) : p.chip,
+          borderRadius: BorderRadius.circular(14),
           border: mia ? Border.all(color: Colores.doradoClaro) : null,
         ),
         child: Text(
           cuantos > 0 ? '$emoji $cuantos' : emoji,
           style: TextStyle(
-              fontSize: 13,
-              color: _textoClaro.withValues(alpha: cuantos > 0 ? 1 : 0.5)),
+              fontSize: 15,
+              color: p.texto.withValues(alpha: cuantos > 0 ? 1 : 0.55)),
         ),
       ),
     );
