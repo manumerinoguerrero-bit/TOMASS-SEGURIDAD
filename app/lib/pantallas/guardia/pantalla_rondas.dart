@@ -34,7 +34,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
@@ -46,6 +45,7 @@ import '../../nucleo/capas_mapa.dart';
 import '../../modelos/guardia.dart';
 import '../../nucleo/errores.dart';
 import '../../nucleo/formato.dart';
+import '../../servicios/vibracion_de_marca.dart';
 import '../../servicios/vigilante_de_ronda.dart';
 import '../comunes/componentes.dart';
 import '../comunes/menu_siempre_claro.dart';
@@ -156,7 +156,6 @@ class _EstadoRondas extends ConsumerState<PantallaRondas> {
   /// El vigilante marcó un punto solo: avisamos con vibración + toast.
   void _avisarMarca(MarcaAutomatica m) {
     if (!mounted) return;
-    unawaited(HapticFeedback.heavyImpact());
     refrescarRonda(ref);
     final r = m.resultado;
     if (r.yaEstaba) return;
@@ -374,7 +373,7 @@ class _EstadoRondas extends ConsumerState<PantallaRondas> {
           );
       if (!mounted) return;
       vigilante.anotarResuelto(pc.id);
-      unawaited(HapticFeedback.mediumImpact());
+      unawaited(vibrarMarcaDePunto());
       refrescarRonda(ref);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -541,8 +540,14 @@ class _EstadoRondas extends ConsumerState<PantallaRondas> {
         ),
 
         // Mapa
+        // Alto según la pantalla: más grande en teléfonos altos, y en los
+        // chicos queda en 220 para que la lista de puntos siga a la vista.
         SizedBox(
-          height: 260,
+          height: MediaQuery.sizeOf(context).height < 700
+              ? 220
+              : (MediaQuery.sizeOf(context).height * 0.45)
+                  .clamp(300.0, 420.0)
+                  .toDouble(),
           child: _Mapa(miPos: _miPos, puntos: conGps, marcados: marcados),
         ),
 
