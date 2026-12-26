@@ -47,6 +47,7 @@ class _MenuSiempreClaro extends StatelessWidget {
     final dia = Tema.claro();
     return Theme(
       data: dia.copyWith(
+        popupMenuTheme: PopupMenuThemeData(iconColor: color),
         iconButtonTheme: IconButtonThemeData(
           style: IconButton.styleFrom(foregroundColor: color),
         ),
@@ -173,6 +174,7 @@ class PantallaPanel extends ConsumerWidget {
               child: ElevatedButton(
                 onPressed: () => context.go(Rutas.accesoManual),
                 style: ElevatedButton.styleFrom(
+                  elevation: 0,
                   backgroundColor: p.acento,
                   foregroundColor:
                       p.noche ? const Color(0xFF04111A) : Colors.white,
@@ -279,7 +281,7 @@ class _Numeros extends StatelessWidget {
       physics: const NeverScrollableScrollPhysics(),
       mainAxisSpacing: 10,
       crossAxisSpacing: 10,
-      childAspectRatio: 1.55,
+      childAspectRatio: 1.4,
       children: tarjetas,
     );
   }
@@ -332,14 +334,14 @@ class _Numero extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Icon(icono, size: 16, color: p.textoSuave),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
                               etiqueta.toUpperCase(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              maxLines: 2,
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
