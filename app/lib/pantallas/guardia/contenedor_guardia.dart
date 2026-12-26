@@ -44,6 +44,7 @@ class _EstadoContenedorGuardia extends ConsumerState<ContenedorGuardia>
     with WidgetsBindingObserver {
   // Los dos temas se arman una sola vez (armarlos cuesta).
   final ThemeData _temaDia = Tema.claro();
+  final ThemeData _temaDiaB = Tema.diaB();
   final ThemeData _temaNoche = Tema.noche();
 
   @override
@@ -262,7 +263,17 @@ class _EstadoContenedorGuardia extends ConsumerState<ContenedorGuardia>
     // "Paquetes" se partía en dos líneas y su ícono quedaba más arriba.
     final noche = ref.watch(esNocheProvider);
     final tema = noche ? _temaNoche : _temaDia;
-    final enInicio = GoRouterState.of(context).matchedLocation == Rutas.panel;
+    // Pantallas ya pasadas al diseño día/noche. Las demás siguen en modo día.
+    const rutasConNoche = {
+      Rutas.panel,
+      Rutas.accesoManual,
+      Rutas.rondas,
+      Rutas.paquetesGuardia,
+      Rutas.incidentes,
+      Rutas.misTurnos,
+    };
+    final enInicio =
+        rutasConNoche.contains(GoRouterState.of(context).matchedLocation);
     final principales = opciones
         .where((o) => o.ruta != Rutas.incidentes && o.ruta != Rutas.misTurnos)
         .toList();
@@ -274,14 +285,13 @@ class _EstadoContenedorGuardia extends ConsumerState<ContenedorGuardia>
     final indiceBarra =
         enMas ? principales.length : (iPrincipal < 0 ? 0 : iPrincipal);
 
-    // El tema de noche rige la barra y la pantalla de Inicio. Las demás
-    // pantallas siguen en modo día hasta que se rediseñen una por una.
+    // El tema de noche rige la barra y las pantallas ya rediseñadas.
     return Theme(
       data: tema,
       child: Builder(
         builder: (contextoTema) => Scaffold(
           body: Theme(
-            data: enInicio ? tema : _temaDia,
+            data: enInicio ? (noche ? _temaNoche : _temaDiaB) : _temaDia,
             child: cuerpoConBanner,
           ),
           bottomNavigationBar: NavigationBar(
