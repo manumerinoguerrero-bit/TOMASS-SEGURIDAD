@@ -67,6 +67,31 @@ class Colores {
   /// El rojo del aro del logo. Se usa SOLO al dibujar el logo, en ningún otro
   /// lugar de la interfaz.
   static const Color rojoDelLogo = Color(0xFFC62828);
+
+  // ---- Tokens nuevos (rediseño visual, etapa 0) ----------------------------
+  /// Borde de campos de texto: contraste >= 3:1 sobre blanco.
+  static const Color bordeCampo = Color(0xFF8A93A1);
+
+  /// Borde sutil de tarjetas (negro al 9 %).
+  static const Color bordeTarjeta = Color(0x17000000);
+
+  /// Gris de botones deshabilitados (el que tenía textoTenue antes).
+  static const Color deshabilitado = Color(0xFF9CA3AF);
+
+  // Paleta nocturna (OLED). Declarada para una etapa posterior: todavía NO
+  // se usa en ninguna pantalla ni está activada.
+  static const Color fondoNoche = Color(0xFF05080F);
+  static const Color superficieNoche = Color(0xFF10141F);
+  static const Color superficieNocheElevada = Color(0xFF171E2E);
+  static const Color textoNoche = Color(0xFFF2F5FA);
+  static const Color textoSuaveNoche = Color(0xFFAAB4C6);
+  static const Color textoTenueNoche = Color(0xFF8A93A5);
+  static const Color verdeNoche = Color(0xFF4DD887);
+  static const Color naranjaNoche = Color(0xFFFFB74D);
+  static const Color rojoNoche = Color(0xFFFF6B5E);
+  static const Color doradoNoche = Color(0xFFE5C988);
+  static const Color primarioNoche = Color(0xFF6FA3FF);
+  static const Color lineaNoche = Color(0xFF2A3347);
 }
 
 class Medidas {
@@ -85,6 +110,10 @@ class Medidas {
   /// desde el auto. Más grande que el mínimo recomendado, a propósito.
   static const double altoBoton = 52;
   static const double altoBotonGigante = 72;
+
+  /// Tamaños táctiles de referencia para el rediseño (aún sin uso).
+  static const double altoIcono = 56;
+  static const double altoTexto = 48;
 }
 
 class Tema {
