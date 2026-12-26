@@ -2,7 +2,7 @@
 -- Tomass Seguridad — 57 · El cierre por "tiempo_maximo" respeta la actividad
 --                          real del guardia (versión REDUCIDA)
 -- ============================================================================
--- ⏳ PENDIENTE: no aplicar hasta que Manuel lo pegue en el Editor SQL.
+-- ✅ APLICADA en producción el 2026-12-26 (aprobado por Manuel). Respaldo de la función anterior: tomass/cierre-turnos/57-RESPALDO-funcion-vigente-antes-del-cambio.sql
 --
 -- PROBLEMA
 --   El cierre por "tiempo_maximo" (turno abierto más de 13 h) cortaba SIEMPRE
