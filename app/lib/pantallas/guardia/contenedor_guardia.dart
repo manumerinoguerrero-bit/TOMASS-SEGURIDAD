@@ -100,9 +100,50 @@ class _EstadoContenedorGuardia extends ConsumerState<ContenedorGuardia>
     if (ref.read(miTurnoProvider).valueOrNull == null) return;
     try {
       final real = await ref.read(servicioGuardiaProvider).miTurnoAbierto();
-      if (real == null && mounted) ref.invalidate(miTurnoProvider);
+      if (real == null && mounted) {
+        await _avisarCierreAutomatico();
+        if (mounted) ref.invalidate(miTurnoProvider);
+      }
     } catch (_) {
       // Sin señal o error de red: dejamos el estado como está.
+    }
+  }
+
+  // Último cerrado_en ya avisado, para no repetir el mismo aviso.
+  DateTime? _ultimoCierreAvisado;
+
+  /// Si el turno lo cerró el servidor, se lo explica al guardia. Silencioso
+  /// ante cualquier falla: nunca debe impedir el flujo normal.
+  Future<void> _avisarCierreAutomatico() async {
+    try {
+      // Se toma el mensajero antes del await: tras invalidar el turno el
+      // router puede desmontar este widget, pero el aviso debe seguir visible.
+      final mensajero = ScaffoldMessenger.maybeOf(context);
+      final cierre =
+          await ref.read(servicioGuardiaProvider).ultimoCierreAutomatico();
+      if (cierre == null || mensajero == null) return;
+      final cerradoEn = cierre['cerrado_en'] as DateTime;
+      if (_ultimoCierreAvisado == cerradoEn) return;
+      final texto = switch (cierre['motivo']) {
+        'relevo' => 'Otro guardia abrió turno y el sistema cerró el tuyo.',
+        'sin_senal' =>
+          'El sistema cerró tu turno porque tu teléfono dejó de dar señal.',
+        'tiempo_maximo' =>
+          'El sistema cerró tu turno por pasar el máximo de horas.',
+        'se_fue' =>
+          'El sistema cerró tu turno porque saliste de la instalación.',
+        _ => null,
+      };
+      if (texto == null) return;
+      _ultimoCierreAvisado = cerradoEn;
+      mensajero.showSnackBar(SnackBar(
+        content: Text(texto),
+        duration: const Duration(seconds: 12),
+        behavior: SnackBarBehavior.floating,
+        showCloseIcon: true,
+      ));
+    } catch (_) {
+      // El aviso es informativo: si falla, seguimos como antes.
     }
   }
 

@@ -634,6 +634,35 @@ class ServicioGuardia {
     }
   }
 
+  /// Último turno de este guardia que cerró el SERVIDOR (cierre automático)
+  /// en las últimas 24 horas, o null si no hay. Solo lectura: se usa para
+  /// explicarle al guardia por qué su turno apareció cerrado. Nunca lanza.
+  /// Devuelve {'motivo': String, 'cerrado_en': DateTime (hora local)}.
+  Future<Map<String, dynamic>?> ultimoCierreAutomatico() async {
+    try {
+      final desde =
+          DateTime.now().toUtc().subtract(const Duration(hours: 24));
+      final fila = await _supabase
+          .from('turnos')
+          .select('cierre_automatico, cerrado_en')
+          .eq('guardia_id', _miId)
+          .not('cerrado_en', 'is', null)
+          .not('cierre_automatico', 'is', null)
+          .gte('cerrado_en', desde.toIso8601String())
+          .order('cerrado_en', ascending: false)
+          .limit(1)
+          .maybeSingle()
+          .timeout(Entorno.esperaMaxima);
+      if (fila == null) return null;
+      final cerrado = DateTime.tryParse('${fila['cerrado_en']}');
+      final motivo = fila['cierre_automatico'];
+      if (cerrado == null || motivo is! String) return null;
+      return {'motivo': motivo, 'cerrado_en': cerrado.toLocal()};
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Abre el turno del guardia.
   ///
   /// Si [puntoAccesoId] va vacío, el guardia **cubre todo el condominio** y le
