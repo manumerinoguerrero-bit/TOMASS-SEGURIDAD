@@ -1,0 +1,73 @@
+/* ============================================================================
+   Tomass Seguridad — Pestaña Arriendos (solo clases nuevas con prefijo arr-)
+   No redefine ninguna clase existente. Usa las variables de estilo.css.
+   ============================================================================ */
+
+.arr-aviso { padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 12px; }
+.arr-aviso.oculto, .arr-form-error.oculto { display: none; }
+.arr-aviso-ok { background: #D1FAE5; color: #065F46; }
+.arr-aviso-err { background: #FEE2E2; color: #991B1B; }
+
+.arr-toolbar-fin { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+
+.arr-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 4px 0 16px; }
+.arr-kpi { background: var(--superficie); border: 1px solid var(--linea); border-radius: 14px; padding: 14px 16px; box-shadow: var(--sombra-1); }
+.arr-kpi-t { font-size: 12px; font-weight: 700; color: var(--texto-suave-ac); }
+.arr-kpi-v { font-size: 28px; font-weight: 800; color: var(--grafito); line-height: 1.2; margin: 2px 0; font-variant-numeric: tabular-nums; }
+.arr-kpi-v.arr-naranja { color: var(--naranja-oscuro); }
+.arr-kpi-s { font-size: 12px; color: var(--texto-suave-ac); }
+
+.arr-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .arr-cuerpo { grid-template-columns: 1fr; } }
+
+.arr-cuerpo .tabla tbody tr { cursor: pointer; }
+.arr-cuerpo .tabla tbody tr.arr-fila-sel,
+.arr-cuerpo .tabla tbody tr.arr-fila-sel:nth-child(even) { background: #E3EBF8; }
+.arr-fila-cancel td { color: var(--texto-tenue); text-decoration: line-through; }
+
+.arr-chip { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; text-decoration: none; }
+.arr-chip-reservado { background: #E5E7EB; color: #374151; }
+.arr-chip-entregado { background: #DBEAFE; color: #1E3A8A; }
+.arr-chip-devuelto { background: #DCFCE7; color: var(--verde-oscuro); }
+.arr-chip-descuento { background: #FDE6C8; color: #92400E; }
+.arr-chip-cancelado { background: #FEE2E2; color: #991B1B; }
+.arr-chip-reservado::before { content: "○ "; }
+.arr-chip-entregado::before { content: "● "; }
+.arr-chip-devuelto::before { content: "✓ "; }
+.arr-chip-descuento::before { content: "▲ "; }
+.arr-chip-cancelado::before { content: "✕ "; }
+
+.arr-detalle { background: var(--superficie); border: 1px solid var(--linea); border-radius: 14px; padding: 16px; box-shadow: var(--sombra-1); position: sticky; top: 12px; max-height: calc(100vh - 40px); overflow: auto; }
+.arr-detalle-vacio { color: var(--texto-suave-ac); font-size: 14px; padding: 30px 8px; text-align: center; }
+.arr-det-titulo { font-size: 17px; color: var(--grafito); }
+.arr-det-sub { font-size: 12px; color: var(--texto-suave-ac); margin: 2px 0 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.arr-seccion { font-size: 12px; font-weight: 800; text-transform: uppercase; color: var(--grafito); margin: 12px 0 6px; }
+.arr-zona { font-size: 13px; font-weight: 700; color: var(--grafito); margin: 8px 0 4px; }
+.arr-par { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
+.arr-foto { position: relative; height: 84px; border: 0; border-radius: 10px; padding: 0; cursor: pointer;
+  background: linear-gradient(135deg, #C9D0DC, #9AA4B8) center / cover no-repeat; }
+.arr-foto-roja { outline: 3px solid var(--rojo); }
+.arr-foto-vacia { cursor: default; background: #EEF1F6; display: flex; align-items: center; justify-content: center; color: var(--texto-tenue); font-size: 12px; }
+.arr-etq { position: absolute; left: 6px; bottom: 6px; background: rgba(26, 26, 46, 0.78); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.arr-sin { font-size: 13px; color: var(--texto-suave-ac); }
+.arr-comps { display: flex; flex-wrap: wrap; gap: 6px; }
+.arr-comp { border: 1px solid var(--linea); background: #F3F6FB; color: var(--grafito); border-radius: 8px; padding: 7px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.arr-comp:hover { background: #E3EBF8; }
+.arr-comp-no { color: var(--texto-tenue); cursor: default; background: #fff; }
+.arr-fila-monto { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; font-size: 14px; }
+.arr-fila-monto strong { font-size: 20px; color: var(--grafito); }
+.arr-fila-monto strong.arr-verde { color: var(--verde-oscuro); }
+.arr-descuento { margin-top: 10px; background: #FDE6C8; color: #92400E; border-radius: 8px; padding: 10px 12px; font-size: 13px; font-weight: 700; }
+.arr-cancelar { margin-top: 14px; width: 100%; }
+
+.arr-modal-caja { max-width: 520px; }
+.arr-form { display: grid; gap: 12px; margin-top: 14px; }
+.arr-form label { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--texto-suave-ac); }
+.arr-form input, .arr-form select { min-height: var(--alto-tactil); border: 1px solid #CBD2DC; border-radius: var(--radio); padding: 8px 10px; font-size: 14px; font-family: inherit; }
+.arr-form-fila { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.arr-info { font-size: 12px; color: var(--texto-suave-ac); background: #F3F6FB; border-radius: 8px; padding: 8px 10px; min-height: 0; }
+.arr-info:empty { display: none; }
+.arr-form-error { background: #FEE2E2; color: #991B1B; border-radius: 8px; padding: 10px 12px; font-size: 13px; font-weight: 600; }
+.arr-form-botones { display: flex; justify-content: flex-end; gap: 8px; }
+.arr-form-botones .btn-neutro { background: #fff; color: var(--grafito); border: 1px solid #CBD2DC; border-radius: var(--radio); min-height: var(--alto-tactil); padding: 0 16px; font-weight: 600; cursor: pointer; }
+.arr-form-botones .btn-neutro:hover { background: #F3F6FB; }
