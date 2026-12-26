@@ -641,7 +641,7 @@ function iniciarChat() {
   sel.addEventListener('change', () => abrirSalaChat(sel.value));
   const barra = document.getElementById('chatStickers');
   barra.innerHTML = STICKERS_WEB.map(([e, t], k) =>
-    `<button type="button" class="chat-sticker-btn" data-k="${k}" title="${escapar(t)}">${e}</button>`).join('');
+    `<button type="button" class="chat-sticker-btn ${STICKER_CLASE[e] || ''}" data-k="${k}" title="${escapar(t)}"><span class="e">${e}</span>${escapar(t)}</button>`).join('');
   barra.addEventListener('click', async (ev) => {
     const b = ev.target.closest('.chat-sticker-btn');
     if (!b || !chat.sala) return;
@@ -711,6 +711,12 @@ function abrirSalaChat(condominioId) {
 }
 
 // Los stickers viajan como texto con la marca ::sticker:: al principio.
+// Clase de color de cada sticker (solo para dibujarlo).
+const STICKER_CLASE = {
+  '👍': 'st-recibido', '✅': 'st-ronda', '🟢': 'st-sin-novedad', '🕔': 'st-llego',
+  '🚨': 'st-apoyo', '📦': 'st-encomienda', '🚗': 'st-vehiculo', '🙏': 'st-gracias',
+};
+
 const STICKERS_WEB = [
   ['👍', 'Recibido'], ['✅', 'Ronda OK'], ['🟢', 'Sin novedad'],
   ['🕔', 'Llego en 5 min'], ['🚨', 'Necesito apoyo'],
@@ -721,7 +727,7 @@ function stickerHtml(texto) {
   const i = texto.indexOf(' ');
   const emoji = i < 0 ? texto : texto.slice(0, i);
   const frase = i < 0 ? '' : texto.slice(i + 1);
-  return `<div class="chat-sticker"><div class="chat-sticker-emoji">${escapar(emoji)}</div>` +
+  return `<div class="chat-sticker ${STICKER_CLASE[emoji] || ''}"><div class="chat-sticker-emoji">${escapar(emoji)}</div>` +
     `<div class="chat-sticker-frase">${escapar(frase)}</div></div>`;
 }
 
@@ -767,8 +773,8 @@ async function cargarMensajesChat() {
         return `<button class="chat-reac ${mia ? 'mia' : ''}" data-id="${escapar(m.id)}" data-e="${e}" title="${escapar(quienes)}">${e}${rs.length ? ' ' + rs.length : ''}</button>`;
       }).join('');
       return `${sep}
-        <div class="chat-msg ${mio ? 'mio' : ''}">
-          ${mio ? '' : `<div class="chat-autor">${escapar(m.autor_nombre)} · ${rol}</div>`}
+        <div class="chat-msg ${mio ? 'mio' : ''} ${m.tipo === 'texto' && (m.texto || '').startsWith('::sticker::') ? 'sticker' : ''}">
+          ${mio ? '' : `<div class="chat-autor rol-${escapar(m.autor_rol)}">${escapar(m.autor_nombre)} · ${rol}</div>`}
           ${m.tipo === 'foto'
             ? `<div class="chat-adjunto" data-tipo="foto" data-ruta="${escapar(m.foto_ruta)}">Cargando foto…</div>`
             : m.tipo === 'audio'
