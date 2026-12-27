@@ -33,6 +33,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/entorno.dart';
 import '../estado/proveedores.dart';
 import '../modelos/arriendo.dart';
+import '../modelos/residente_buscable.dart';
 import '../nucleo/errores.dart';
 
 class ServicioArriendos {
@@ -316,6 +317,83 @@ class ServicioArriendos {
       throw Traductor.traducir(falla);
     }
   }
+  // --------------------------------------------------------------------------
+  // Lupa de residentes (solo LEE lo que la portería ya registró)
+  // --------------------------------------------------------------------------
+  /// Residentes/propietarios de la instalación del guardia, para buscarlos al
+  /// registrar un arriendo. Junta, sin escribir nada:
+  ///   · residentes dados de alta (usuarios + unidades),
+  ///   · destinatarios de encomiendas (paquetes.destinatario_texto + unidad),
+  ///   · quién autorizó cada ingreso de visita (movimientos_acceso).
+  /// NO usa el nombre de las visitas ni del personal de servicio.
+  /// Con mala señal o sin permisos devuelve lo que alcanzó a leer (o vacío):
+  /// el guardia siempre puede escribir a mano.
+  Future<List<ResidenteBuscable>> residentesParaBuscar() async {
+    final condominioId = await _condominioActivo();
+    if (condominioId == null) return const [];
+
+    final registrados = <ResidenteBuscable>[];
+    final aMano = <ResidenteBuscable>[];
+
+    try {
+      final filas = await _supabase
+          .from('usuarios')
+          .select('nombre_completo, unidades!usuarios_unidad_id_fkey ( numero, torre )')
+          .eq('condominio_id', condominioId)
+          .eq('rol', 'residente')
+          .eq('estado', 'activo')
+          .limit(1000)
+          .timeout(Entorno.esperaMaxima);
+      for (final f in (filas as List)) {
+        final nombre = (f['nombre_completo'] as String?)?.trim();
+        if (!pareceNombre(nombre)) continue;
+        final u = f['unidades'];
+        final numero = (u is Map ? u['numero'] : null)?.toString().trim() ?? '';
+        final torre = (u is Map ? u['torre'] : null)?.toString().trim() ?? '';
+        registrados.add(ResidenteBuscable(
+            nombre: nombre!,
+            depto: torre.isEmpty ? numero : '$torre $numero',
+            registrado: true));
+      }
+    } catch (_) {}
+
+    try {
+      final filas = await _supabase
+          .from('paquetes')
+          .select('destinatario_texto, unidad_texto')
+          .eq('condominio_id', condominioId)
+          .not('destinatario_texto', 'is', null)
+          .order('recibido_en', ascending: false)
+          .limit(3000)
+          .timeout(Entorno.esperaMaxima);
+      for (final f in (filas as List)) {
+        final nombre = (f['destinatario_texto'] as String?)?.trim();
+        if (!pareceNombre(nombre)) continue;
+        final depto = (f['unidad_texto'] as String?)?.trim() ?? '';
+        aMano.add(ResidenteBuscable(nombre: nombre!, depto: depto));
+      }
+    } catch (_) {}
+
+    try {
+      final filas = await _supabase
+          .from('movimientos_acceso')
+          .select('autorizado_por_texto, a_donde_va')
+          .eq('condominio_id', condominioId)
+          .not('autorizado_por_texto', 'is', null)
+          .order('ocurrido_en', ascending: false)
+          .limit(3000)
+          .timeout(Entorno.esperaMaxima);
+      for (final f in (filas as List)) {
+        final nombre = (f['autorizado_por_texto'] as String?)?.trim();
+        final depto = (f['a_donde_va'] as String?)?.trim();
+        // Solo si el destino es un depto/casa: así se sabe de quién es.
+        if (!pareceNombre(nombre) || !pareceDepto(depto)) continue;
+        aMano.add(ResidenteBuscable(nombre: nombre!, depto: depto!));
+      }
+    } catch (_) {}
+
+    return unirResidentes(registrados: registrados, aMano: aMano);
+  }
 }
 
 /// Achica la foto para el PDF (función de nivel superior: la pide compute()).
@@ -341,4 +419,10 @@ final servicioArriendosProvider = Provider<ServicioArriendos>((ref) {
 final espaciosConEstadoProvider =
     FutureProvider.autoDispose<List<EspacioConEstado>>((ref) {
   return ref.watch(servicioArriendosProvider).espaciosConEstado();
+});
+
+/// Residentes para la lupa de Arriendos (se carga al abrirla y se descarta).
+final residentesParaBuscarProvider =
+    FutureProvider.autoDispose<List<ResidenteBuscable>>((ref) {
+  return ref.watch(servicioArriendosProvider).residentesParaBuscar();
 });
