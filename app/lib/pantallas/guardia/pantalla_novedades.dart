@@ -28,7 +28,7 @@ import '../../nucleo/errores.dart';
 import '../../nucleo/formato.dart';
 import '../../servicios/servicio_fotos.dart';
 import '../comunes/componentes.dart';
-import 'acciones_de_turno.dart';
+import '../comunes/menu_siempre_claro.dart';
 
 /// Genera un UUID v4 válido (formato 8-4-4-4-12 con guiones y los bits
 /// de versión/variant fijos). El campo id_local en la tabla incidentes
@@ -50,16 +50,17 @@ class PantallaNovedades extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final incidentes = ref.watch(incidentesProvider);
+    final p = Paleta.de(context);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Novedades'),
-        actions: const [MenuDelGuardia()],
+        actions: const [MenuSiempreClaro()],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _abrirFormulario(context),
-        backgroundColor: Colores.grafito,
-        foregroundColor: Colors.white,
+        backgroundColor: p.noche ? p.acento : Colores.grafito,
+        foregroundColor: p.noche ? const Color(0xFF04111A) : Colors.white,
         icon: const Icon(Icons.add_rounded),
         label: const Text(
           'Anotar novedad',
@@ -67,8 +68,8 @@ class PantallaNovedades extends ConsumerWidget {
         ),
       ),
       body: incidentes.when(
-        loading: () => const Center(
-          child: CircularProgressIndicator(color: Colores.grafito),
+        loading: () => Center(
+          child: CircularProgressIndicator(color: p.noche ? p.acento : Colores.grafito),
         ),
         error: (falla, _) => Padding(
           padding: const EdgeInsets.all(Medidas.margen),
@@ -155,18 +156,20 @@ class _Tarjeta extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final i = incidente;
+    final p = Paleta.de(context);
     final (color, tono) = switch (i.gravedad) {
-      GravedadIncidente.critica => (Colores.rojo, TonoEtiqueta.malo),
-      GravedadIncidente.alta => (Colores.rojo, TonoEtiqueta.malo),
-      GravedadIncidente.media => (Colores.naranja, TonoEtiqueta.espera),
-      GravedadIncidente.baja => (Colores.textoSuave, TonoEtiqueta.neutro),
+      GravedadIncidente.critica => (p.rojo, TonoEtiqueta.malo),
+      GravedadIncidente.alta => (p.rojo, TonoEtiqueta.malo),
+      GravedadIncidente.media => (p.naranja, TonoEtiqueta.espera),
+      GravedadIncidente.baja => (p.textoSuave, TonoEtiqueta.neutro),
     };
 
     return Card(
+      color: p.noche ? p.superficie : null,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Medidas.redondeo),
         side: BorderSide(
-          color: i.estaCerrado ? Colores.linea : color.withValues(alpha: 0.55),
+          color: i.estaCerrado ? p.linea : color.withValues(alpha: 0.55),
           width: i.estaCerrado ? 1 : 1.4,
         ),
       ),
@@ -200,9 +203,7 @@ class _Tarjeta extends StatelessWidget {
                           decoration: i.estaCerrado
                               ? TextDecoration.lineThrough
                               : null,
-                          color: i.estaCerrado
-                              ? Colores.textoSuave
-                              : Colores.texto,
+                          color: i.estaCerrado ? p.textoSuave : p.texto,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -212,8 +213,8 @@ class _Tarjeta extends StatelessWidget {
                           Formato.cuandoRelativo(i.ocurridoEn),
                           if (i.unidad != null) 'unidad ${i.unidad}',
                         ].join(' · '),
-                        style: const TextStyle(
-                            fontSize: 11.5, color: Colores.textoSuave),
+                        style: TextStyle(
+                            fontSize: 11.5, color: p.textoSuave),
                       ),
                     ],
                   ),
@@ -229,8 +230,8 @@ class _Tarjeta extends StatelessWidget {
               const SizedBox(height: 10),
               Text(
                 i.descripcion!,
-                style: const TextStyle(
-                    fontSize: 12.5, height: 1.45, color: Colores.textoSuave),
+                style: TextStyle(
+                    fontSize: 12.5, height: 1.45, color: p.textoSuave),
               ),
             ],
 
@@ -258,15 +259,15 @@ class _Tarjeta extends StatelessWidget {
               Row(
                 children: [
                   if (i.patente != null) ...[
-                    const Icon(Icons.directions_car_outlined,
-                        size: 14, color: Colores.textoTenue),
+                    Icon(Icons.directions_car_outlined,
+                        size: 14, color: p.textoSuave),
                     const SizedBox(width: 5),
                     Text(
                       i.patente!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
-                        color: Colores.textoSuave,
+                        color: p.textoSuave,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -275,8 +276,8 @@ class _Tarjeta extends StatelessWidget {
                     Expanded(
                       child: Text(
                         'Anotó ${Formato.nombreCorto(i.reportadoPor!)}',
-                        style: const TextStyle(
-                            fontSize: 11, color: Colores.textoTenue),
+                        style: TextStyle(
+                            fontSize: 11, color: p.textoSuave),
                       ),
                     ),
                 ],
@@ -289,20 +290,22 @@ class _Tarjeta extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colores.verde.withValues(alpha: 0.08),
+                  color: p.verde.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(Medidas.redondeoChico),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.check_circle_outline_rounded,
-                        size: 15, color: Colores.verdeOscuro),
+                    Icon(Icons.check_circle_outline_rounded,
+                        size: 15, color: p.noche ? p.verde : Colores.verdeOscuro),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         i.notaResolucion!,
-                        style: const TextStyle(
-                            fontSize: 12, height: 1.4, color: Colores.verdeOscuro),
+                        style: TextStyle(
+                            fontSize: 12,
+                            height: 1.4,
+                            color: p.noche ? p.verde : Colores.verdeOscuro),
                       ),
                     ),
                   ],
@@ -433,6 +436,7 @@ class _EstadoFormulario extends ConsumerState<_FormularioNovedad> {
 
   @override
   Widget build(BuildContext context) {
+    final p = Paleta.de(context);
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
@@ -448,7 +452,7 @@ class _EstadoFormulario extends ConsumerState<_FormularioNovedad> {
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 18),
                   decoration: BoxDecoration(
-                    color: Colores.linea,
+                    color: p.linea,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -457,9 +461,9 @@ class _EstadoFormulario extends ConsumerState<_FormularioNovedad> {
               Text('Anotar una novedad',
                   style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 3),
-              const Text(
+              Text(
                 'Queda con la fecha, la hora y tu nombre.',
-                style: TextStyle(fontSize: 13, color: Colores.textoSuave),
+                style: TextStyle(fontSize: 13, color: p.textoSuave),
               ),
 
               const SizedBox(height: 16),
@@ -484,13 +488,13 @@ class _EstadoFormulario extends ConsumerState<_FormularioNovedad> {
                       onSelected: _guardando
                           ? null
                           : (_) => setState(() => _tipo = t),
-                      selectedColor: Colores.grafito,
+                      selectedColor: p.noche ? p.acento : Colores.grafito,
                       labelStyle: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: _tipo == t ? Colors.white : Colores.texto,
+                        color: _tipo == t ? Colors.white : p.texto,
                       ),
-                      side: const BorderSide(color: Colores.linea),
+                      side: BorderSide(color: p.linea),
                       showCheckmark: false,
                     ),
                 ],
@@ -527,14 +531,14 @@ class _EstadoFormulario extends ConsumerState<_FormularioNovedad> {
                           padding: const EdgeInsets.symmetric(vertical: 11),
                           decoration: BoxDecoration(
                             color: _gravedad == g
-                                ? _colorGravedad(g)
-                                : Colores.superficie,
+                                ? _colorGravedad(p, g)
+                                : p.superficie,
                             borderRadius:
                                 BorderRadius.circular(Medidas.redondeoChico),
                             border: Border.all(
                               color: _gravedad == g
-                                  ? _colorGravedad(g)
-                                  : Colores.linea,
+                                  ? _colorGravedad(p, g)
+                                  : p.linea,
                               width: 1.4,
                             ),
                           ),
@@ -546,7 +550,7 @@ class _EstadoFormulario extends ConsumerState<_FormularioNovedad> {
                               fontWeight: FontWeight.w700,
                               color: _gravedad == g
                                   ? Colors.white
-                                  : Colores.textoSuave,
+                                  : p.textoSuave,
                             ),
                           ),
                         ),
@@ -627,15 +631,15 @@ class _EstadoFormulario extends ConsumerState<_FormularioNovedad> {
                         width: 74,
                         height: 74,
                         decoration: BoxDecoration(
-                          color: Colores.grafito.withValues(alpha: 0.04),
+                          color: p.texto.withValues(alpha: 0.04),
                           borderRadius:
                               BorderRadius.circular(Medidas.redondeoChico),
                           border: Border.all(
-                            color: Colores.grafito.withValues(alpha: 0.28),
+                            color: p.texto.withValues(alpha: 0.28),
                           ),
                         ),
-                        child: const Icon(Icons.add_a_photo_outlined,
-                            size: 22, color: Colores.textoSuave),
+                        child: Icon(Icons.add_a_photo_outlined,
+                            size: 22, color: p.textoSuave),
                       ),
                     ),
                 ],
@@ -665,10 +669,10 @@ class _EstadoFormulario extends ConsumerState<_FormularioNovedad> {
     );
   }
 
-  static Color _colorGravedad(GravedadIncidente g) => switch (g) {
-        GravedadIncidente.baja => Colores.textoSuave,
-        GravedadIncidente.media => Colores.naranja,
-        GravedadIncidente.alta => Colores.rojo,
+  static Color _colorGravedad(Paleta p, GravedadIncidente g) => switch (g) {
+        GravedadIncidente.baja => p.textoSuave,
+        GravedadIncidente.media => p.naranja,
+        GravedadIncidente.alta => p.rojo,
         GravedadIncidente.critica => Colores.rojoOscuro,
       };
 }

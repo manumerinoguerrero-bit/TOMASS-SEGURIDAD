@@ -138,9 +138,9 @@ class _EstadoFormulario extends ConsumerState<_Formulario> {
       ref.invalidate(miCicloDeTurnoProvider);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Calendario guardado.'),
-          backgroundColor: Colores.verde,
+        SnackBar(
+          content: const Text('Calendario guardado.'),
+          backgroundColor: Colores.verdeOscuro,
         ),
       );
     } catch (falla) {
@@ -155,6 +155,7 @@ class _EstadoFormulario extends ConsumerState<_Formulario> {
   @override
   Widget build(BuildContext context) {
     final editando = widget.inicial != null;
+    final p = Paleta.de(context);
 
     return ListView(
       padding: const EdgeInsets.all(Medidas.margen),
@@ -166,11 +167,10 @@ class _EstadoFormulario extends ConsumerState<_Formulario> {
             style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Cargá tu turno y una fecha en la que trabajás. Con eso la app '
             'sabe qué días te tocan y cuáles descansás.',
-            style:
-                TextStyle(fontSize: 13.5, color: Colores.textoSuave, height: 1.4),
+            style: TextStyle(fontSize: 13.5, color: p.textoSuave, height: 1.4),
           ),
           const SizedBox(height: 24),
         ],
@@ -209,10 +209,10 @@ class _EstadoFormulario extends ConsumerState<_Formulario> {
         Text('UNA FECHA EN LA QUE TRABAJÁS',
             style: Theme.of(context).textTheme.labelSmall),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Puede ser la próxima vez que vas al puesto, o una pasada. Sirve '
           'para contar los demás días.',
-          style: TextStyle(fontSize: 12, color: Colores.textoSuave, height: 1.4),
+          style: TextStyle(fontSize: 12, color: p.textoSuave, height: 1.4),
         ),
         const SizedBox(height: 10),
         OutlinedButton.icon(
@@ -224,7 +224,7 @@ class _EstadoFormulario extends ConsumerState<_Formulario> {
           ),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(double.infinity, Medidas.altoBoton),
-            foregroundColor: Colores.grafito,
+            foregroundColor: p.texto,
           ),
         ),
 
@@ -232,10 +232,10 @@ class _EstadoFormulario extends ConsumerState<_Formulario> {
         Text('HORA DE INICIO (OPCIONAL)',
             style: Theme.of(context).textTheme.labelSmall),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Si la dejás en blanco no pasa nada. Sirve para recordatorios más '
           'adelante.',
-          style: TextStyle(fontSize: 12, color: Colores.textoSuave, height: 1.4),
+          style: TextStyle(fontSize: 12, color: p.textoSuave, height: 1.4),
         ),
         const SizedBox(height: 10),
         OutlinedButton.icon(
@@ -250,7 +250,7 @@ class _EstadoFormulario extends ConsumerState<_Formulario> {
           ),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(double.infinity, Medidas.altoBoton),
-            foregroundColor: Colores.grafito,
+            foregroundColor: p.texto,
           ),
         ),
         if (_hora != null)
@@ -260,7 +260,7 @@ class _EstadoFormulario extends ConsumerState<_Formulario> {
               onPressed: () => setState(() => _hora = null),
               icon: const Icon(Icons.close_rounded, size: 16),
               label: const Text('Sin hora'),
-              style: TextButton.styleFrom(foregroundColor: Colores.textoSuave),
+              style: TextButton.styleFrom(foregroundColor: p.textoSuave),
             ),
           ),
 
@@ -309,6 +309,7 @@ class _VistaCalendario extends ConsumerWidget {
     final hoy = DateTime.now();
     final proximoDia = ciclo.proximoDiaDeTrabajo(hoy);
     final esHoy = ciclo.estaDeTrabajo(hoy);
+    final p = Paleta.de(context);
 
     return ListView(
       padding: const EdgeInsets.all(Medidas.margen),
@@ -338,14 +339,14 @@ class _VistaCalendario extends ConsumerWidget {
           label: const Text('Editar mi calendario'),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(double.infinity, Medidas.altoBoton),
-            foregroundColor: Colores.grafito,
+            foregroundColor: p.texto,
           ),
         ),
         const SizedBox(height: 10),
-        const Text(
+        Text(
           'Si tu ciclo cambió (te tocó día en vez de noche, o empezaste un '
           'ciclo nuevo), editalo acá.',
-          style: TextStyle(fontSize: 12, color: Colores.textoSuave, height: 1.4),
+          style: TextStyle(fontSize: 12, color: p.textoSuave, height: 1.4),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 24),
@@ -495,14 +496,15 @@ class _EstadoCalendarioMensual extends State<_CalendarioMensual> {
     final hoy = DateTime.now();
     final hoySimple = DateTime(hoy.year, hoy.month, hoy.day);
 
+    final p = Paleta.de(context);
     final colorTrabajo =
         widget.ciclo.esDeDia ? Colores.dorado : Colores.azulOscuro;
 
     return Container(
       decoration: BoxDecoration(
-        color: Colores.superficie,
+        color: p.superficie,
         borderRadius: BorderRadius.circular(Medidas.redondeo),
-        border: Border.all(color: Colores.linea),
+        border: Border.all(color: p.linea),
       ),
       child: Column(
         children: [
@@ -521,11 +523,11 @@ class _EstadoCalendarioMensual extends State<_CalendarioMensual> {
                     child: Text(
                       '${_nombresDeMeses[_mesMostrado.month - 1]} '
                       '${_mesMostrado.year}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.8,
-                        color: Colores.texto,
+                        color: p.texto,
                       ),
                     ),
                   ),
@@ -542,10 +544,10 @@ class _EstadoCalendarioMensual extends State<_CalendarioMensual> {
           // Fila con los días de la semana
           Container(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               border: Border(
-                top: BorderSide(color: Colores.linea),
-                bottom: BorderSide(color: Colores.linea),
+                top: BorderSide(color: p.linea),
+                bottom: BorderSide(color: p.linea),
               ),
             ),
             child: const Row(
@@ -601,10 +603,10 @@ class _HeaderDiaSemana extends StatelessWidget {
       child: Center(
         child: Text(
           texto,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w800,
-            color: Colores.textoSuave,
+            color: Paleta.de(context).textoSuave,
             letterSpacing: 0.7,
           ),
         ),
@@ -630,6 +632,7 @@ class _CeldaDelDia extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = Paleta.de(context);
     final esDelMes = fecha.month == mesMostrado;
     final trabaja = ciclo.estaDeTrabajo(fecha);
 
@@ -639,14 +642,14 @@ class _CeldaDelDia extends StatelessWidget {
     final Color colorTexto;
 
     if (!esDelMes) {
-      colorFondo = Colores.fondo;
-      colorTexto = Colores.textoTenue;
+      colorFondo = p.fondo;
+      colorTexto = p.textoSuave.withValues(alpha: 0.6);
     } else if (trabaja) {
       colorFondo = colorTrabajo;
       colorTexto = Colors.white;
     } else {
-      colorFondo = Colores.superficie;
-      colorTexto = Colores.texto;
+      colorFondo = p.superficie;
+      colorTexto = p.texto;
     }
 
     return Expanded(
@@ -656,7 +659,7 @@ class _CeldaDelDia extends StatelessWidget {
         decoration: BoxDecoration(
           color: colorFondo,
           borderRadius: BorderRadius.circular(8),
-          border: esHoy ? Border.all(color: Colores.rojo, width: 2) : null,
+          border: esHoy ? Border.all(color: p.rojo, width: 2) : null,
         ),
         child: Center(
           child: Text(
@@ -680,6 +683,7 @@ class _Leyenda extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = Paleta.de(context);
     final colorTrabajo =
         ciclo.esDeDia ? Colores.dorado : Colores.azulOscuro;
 
@@ -688,9 +692,9 @@ class _Leyenda extends StatelessWidget {
       children: [
         _ItemLeyenda(color: colorTrabajo, texto: 'Trabajás'),
         const SizedBox(width: 18),
-        _ItemLeyenda(color: Colores.superficie, texto: 'Descansás', borde: true),
+        _ItemLeyenda(color: p.superficie, texto: 'Descansás', borde: true),
         const SizedBox(width: 18),
-        _ItemLeyenda(color: Colores.superficie, texto: 'Hoy', bordeRojo: true),
+        _ItemLeyenda(color: p.superficie, texto: 'Hoy', bordeRojo: true),
       ],
     );
   }
@@ -711,6 +715,7 @@ class _ItemLeyenda extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = Paleta.de(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -721,18 +726,18 @@ class _ItemLeyenda extends StatelessWidget {
             color: color,
             borderRadius: BorderRadius.circular(5),
             border: bordeRojo
-                ? Border.all(color: Colores.rojo, width: 2)
+                ? Border.all(color: p.rojo, width: 2)
                 : borde
-                    ? Border.all(color: Colores.linea)
+                    ? Border.all(color: p.linea)
                     : null,
           ),
         ),
         const SizedBox(width: 6),
         Text(
           texto,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
-            color: Colores.textoSuave,
+            color: p.textoSuave,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -760,9 +765,9 @@ class _BotonTurno extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = Paleta.de(context);
     return Material(
-      color:
-          elegido ? Colores.grafito : Colores.grafito.withValues(alpha: 0.05),
+      color: elegido ? p.acento : p.texto.withValues(alpha: 0.05),
       borderRadius: BorderRadius.circular(Medidas.redondeo),
       child: InkWell(
         onTap: alTocar,
@@ -774,7 +779,7 @@ class _BotonTurno extends StatelessWidget {
               Icon(
                 icono,
                 size: 26,
-                color: elegido ? Colors.white : Colores.textoSuave,
+                color: elegido ? Colors.white : p.textoSuave,
               ),
               const SizedBox(height: 6),
               Text(
@@ -782,7 +787,7 @@ class _BotonTurno extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
-                  color: elegido ? Colors.white : Colores.textoSuave,
+                  color: elegido ? Colors.white : p.textoSuave,
                 ),
               ),
             ],

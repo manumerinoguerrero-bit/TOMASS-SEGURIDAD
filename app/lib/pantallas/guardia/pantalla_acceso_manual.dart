@@ -48,7 +48,7 @@ import '../../modelos/guardia.dart';
 import '../../nucleo/errores.dart';
 import '../../servicios/servicio_fotos.dart';
 import '../comunes/componentes.dart';
-import 'acciones_de_turno.dart';
+import '../comunes/menu_siempre_claro.dart';
 import 'pantalla_personas_dentro.dart';
 
 class PantallaAccesoManual extends ConsumerStatefulWidget {
@@ -205,7 +205,7 @@ class _EstadoAccesoManual extends ConsumerState<PantallaAccesoManual> {
 
     final elegida = await showModalBottomSheet<PersonaFrecuente>(
       context: context,
-      backgroundColor: Colores.superficie,
+      backgroundColor: Paleta.de(context).superficie,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -233,7 +233,7 @@ class _EstadoAccesoManual extends ConsumerState<PantallaAccesoManual> {
         SnackBar(
           content: Text('Datos de ${elegida.nombre} cargados. Revisá y '
               'registrá la entrada.'),
-          backgroundColor: Colores.verde,
+          backgroundColor: Colores.verdeOscuro,
           duration: const Duration(seconds: 3),
         ),
       );
@@ -347,7 +347,9 @@ class _EstadoAccesoManual extends ConsumerState<PantallaAccesoManual> {
                 : '$quien quedó registrado. '
                     '${entro ? "Entrada" : "Salida"} anotada.',
           ),
-          backgroundColor: enCola ? Colores.naranja : Colores.verde,
+          backgroundColor: enCola
+              ? Paleta.de(context).naranja
+              : Paleta.de(context).verde,
           duration: const Duration(seconds: 3),
         ),
       );
@@ -362,12 +364,12 @@ class _EstadoAccesoManual extends ConsumerState<PantallaAccesoManual> {
       // refrescamos el turno: al quedar en null, el router lo manda solo a
       // abrir turno de nuevo. (Ver contenedor_guardia._revalidarTurno.)
       if (problema.mensaje.contains('abrir tu turno')) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text(
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: const Text(
             'Tu turno estaba cerrado. Abrilo de nuevo para seguir registrando.',
           ),
-          backgroundColor: Colores.naranja,
-          duration: Duration(seconds: 4),
+          backgroundColor: Colores.naranjaOscuro,
+          duration: const Duration(seconds: 4),
         ));
         ref.invalidate(miTurnoProvider);
         return;
@@ -412,7 +414,7 @@ class _EstadoAccesoManual extends ConsumerState<PantallaAccesoManual> {
               ),
             ),
           ),
-          const MenuDelGuardia(),
+          const MenuSiempreClaro(),
         ],
       ),
       body: ListView(
@@ -485,11 +487,12 @@ class _EstadoAccesoManual extends ConsumerState<PantallaAccesoManual> {
                 setState(() => _tipoAcceso = esIzq ? 'peatonal' : 'vehicular'),
           ),
           if (!aceptaVehiculos)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
               child: Text(
                 'Esta garita es solo peatonal.',
-                style: TextStyle(fontSize: 11.5, color: Colores.textoSuave),
+                style: TextStyle(
+                    fontSize: 11.5, color: Paleta.de(context).textoSuave),
               ),
             ),
 
@@ -704,7 +707,9 @@ class _EstadoAccesoManual extends ConsumerState<PantallaAccesoManual> {
               onPressed: _guardando ? null : () => _guardar(garitas),
               style: FilledButton.styleFrom(
                 backgroundColor:
-                    _sentido == 'entrada' ? Colores.verde : Colores.grafito,
+                    _sentido == 'entrada'
+                        ? Paleta.de(context).verde
+                        : Paleta.de(context).texto,
                 minimumSize: const Size(0, Medidas.altoBotonGigante),
               ),
               icon: _guardando
@@ -810,11 +815,12 @@ class _Boton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = Paleta.de(context);
     final apagado = !habilitado;
     return Material(
       color: elegido && !apagado
-          ? Colores.grafito
-          : Colores.grafito.withValues(alpha: 0.05),
+          ? p.texto
+          : p.texto.withValues(alpha: 0.05),
       borderRadius: BorderRadius.circular(Medidas.redondeo),
       child: InkWell(
         onTap: apagado ? null : alTocar,
@@ -827,10 +833,10 @@ class _Boton extends StatelessWidget {
                 icono,
                 size: 24,
                 color: apagado
-                    ? Colores.textoTenue
+                    ? p.textoSuave
                     : elegido
-                        ? Colors.white
-                        : Colores.textoSuave,
+                        ? p.fondo
+                        : p.textoSuave,
               ),
               const SizedBox(height: 5),
               Text(
@@ -839,10 +845,10 @@ class _Boton extends StatelessWidget {
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                   color: apagado
-                      ? Colores.textoTenue
+                      ? p.textoSuave
                       : elegido
-                          ? Colors.white
-                          : Colores.textoSuave,
+                          ? p.fondo
+                          : p.textoSuave,
                 ),
               ),
             ],
@@ -877,7 +883,7 @@ class _Foto extends StatelessWidget {
         label: const Text('Agregar una foto (opcional)'),
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(double.infinity, Medidas.altoBoton),
-          foregroundColor: Colores.textoSuave,
+          foregroundColor: Paleta.de(context).textoSuave,
         ),
       );
     }
@@ -895,7 +901,7 @@ class _Foto extends StatelessWidget {
         ),
         TextButton(
           onPressed: alQuitar,
-          style: TextButton.styleFrom(foregroundColor: Colores.rojo),
+          style: TextButton.styleFrom(foregroundColor: Paleta.de(context).rojo),
           child: const Text('Quitar'),
         ),
       ],
@@ -949,40 +955,40 @@ class _CampoHora extends StatelessWidget {
     final etiquetaHora =
         '${h.hour.toString().padLeft(2, '0')}:${h.minute.toString().padLeft(2, '0')}';
 
+    final p = Paleta.de(context);
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: Colores.dorado.withValues(alpha: 0.14),
+        color: p.naranja.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(Medidas.redondeoChico),
         border: Border.all(
-            color: Colores.dorado.withValues(alpha: 0.5), width: 1.2),
+            color: p.naranja.withValues(alpha: 0.5), width: 1.2),
       ),
       child: Row(
         children: [
-          const Icon(Icons.schedule_rounded,
-              size: 18, color: Colores.doradoOscuro),
+          Icon(Icons.schedule_rounded, size: 18, color: p.naranja),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
+                Text(
                   'HORA MANUAL',
                   style: TextStyle(
                     fontSize: 9.5,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.8,
-                    color: Colores.doradoOscuro,
+                    color: p.naranja,
                   ),
                 ),
                 Text(
                   '$etiquetaDia · $etiquetaHora',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: Colores.grafito,
+                    color: p.texto,
                   ),
                 ),
               ],
@@ -992,13 +998,13 @@ class _CampoHora extends StatelessWidget {
             icon: const Icon(Icons.edit_rounded, size: 18),
             tooltip: 'Cambiar',
             onPressed: () => alElegir(),
-            color: Colores.grafito,
+            color: p.texto,
           ),
           IconButton(
             icon: const Icon(Icons.close_rounded, size: 18),
             tooltip: 'Usar la hora de ahora',
             onPressed: alQuitar,
-            color: Colores.rojo,
+            color: p.rojo,
           ),
         ],
       ),
@@ -1020,6 +1026,7 @@ class _ListaPersonas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = Paleta.de(context);
     return SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1029,12 +1036,12 @@ class _ListaPersonas extends StatelessWidget {
             height: 4,
             margin: const EdgeInsets.symmetric(vertical: 10),
             decoration: BoxDecoration(
-              color: Colores.linea,
+              color: pal.linea,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 2, 16, 8),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
@@ -1043,7 +1050,7 @@ class _ListaPersonas extends StatelessWidget {
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.8,
-                  color: Colores.textoSuave,
+                  color: pal.textoSuave,
                 ),
               ),
             ),
@@ -1062,12 +1069,12 @@ class _ListaPersonas extends StatelessWidget {
                 ].join('  ·  ');
                 return ListTile(
                   leading: CircleAvatar(
-                    backgroundColor: Colores.grafito.withValues(alpha: 0.08),
+                    backgroundColor: pal.texto.withValues(alpha: 0.08),
                     child: Icon(
                       p.viajaEnVehiculo
                           ? Icons.directions_car_rounded
                           : Icons.person_rounded,
-                      color: Colores.grafito,
+                      color: pal.texto,
                       size: 20,
                     ),
                   ),
