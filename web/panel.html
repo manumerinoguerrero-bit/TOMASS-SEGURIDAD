@@ -11,6 +11,7 @@
   <title>Tomass Seguridad — Panel</title>
   <link rel="icon" type="image/png" href="img/logo.png">
   <link rel="stylesheet" href="css/estilo.css">
+  <link rel="stylesheet" href="css/arriendos.css">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 </head>
 <body class="pantalla-panel">
@@ -41,6 +42,7 @@
     <button class="pestana" data-tab="paquetes">Paquetes</button>
     <button class="pestana" data-tab="mapa">Guardias en vivo</button>
     <button class="pestana" data-tab="chat">Chat</button>
+    <button class="pestana" data-tab="arriendos">Arriendos</button>
     <button class="pestana" data-tab="informes">Informes</button>
   </nav>
 
@@ -240,6 +242,63 @@
       </div>
     </section>
 
+    <!-- ARRIENDOS (quincho, sala multiuso, piscina, cowork) — lógica en js/arriendos.js -->
+    <section class="vista oculta" data-vista="arriendos">
+      <div id="arrAviso" class="arr-aviso oculto" role="status"></div>
+      <div class="toolbar">
+        <label>
+          Instalación
+          <select id="arrCondo" class="filtro-condo"></select>
+        </label>
+        <label>
+          Desde
+          <input type="date" id="arrDesde">
+        </label>
+        <label>
+          Hasta
+          <input type="date" id="arrHasta">
+        </label>
+        <label>
+          Espacio
+          <select id="arrEspacio"><option value="">Todos</option></select>
+        </label>
+        <label>
+          Estado
+          <select id="arrEstado">
+            <option value="">Todos</option>
+            <option value="reservado">Reservado</option>
+            <option value="entregado">Entregado</option>
+            <option value="devuelto">Devuelto</option>
+            <option value="descuento">Con descuento</option>
+            <option value="cancelado">Cancelado</option>
+          </select>
+        </label>
+        <button class="btn-primario" id="btnBuscarArriendos">Buscar</button>
+        <div class="arr-toolbar-fin">
+          <button class="btn-primario" id="btnNuevaReserva">＋ Nueva reserva</button>
+          <button class="btn-descargar btn-pdf" id="btnPdfArriendos" title="Descargar en PDF">📄 Exportar PDF</button>
+          <button class="btn-descargar" id="btnExcelArriendos" title="Descargar en Excel">📊 Exportar Excel</button>
+        </div>
+      </div>
+      <div id="arrResumen" class="arr-resumen"></div>
+      <div class="arr-cuerpo">
+        <div class="tabla-wrap">
+          <table class="tabla">
+            <thead>
+              <tr>
+                <th>Espacio</th><th>Residente</th><th>Depto</th><th>Inicio</th>
+                <th>Término</th><th>Garantía</th><th>Estado</th>
+              </tr>
+            </thead>
+            <tbody id="arrTbody">
+              <tr><td colspan="7" class="cargando">Cargando…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <aside class="arr-detalle" id="arrDetalle" aria-live="polite"></aside>
+      </div>
+    </section>
+
     <!-- INFORMES -->
     <section class="vista oculta" data-vista="informes">
       <div class="informes-wrap">
@@ -324,5 +383,6 @@
   <script src="js/pdf.js"></script>
   <script src="js/informes.js"></script>
   <script src="js/panel.js"></script>
+  <script src="js/arriendos.js"></script>
 </body>
 </html>

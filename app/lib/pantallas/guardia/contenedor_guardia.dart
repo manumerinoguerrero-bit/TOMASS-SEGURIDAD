@@ -28,6 +28,7 @@ import '../../estado/proveedores.dart';
 import '../../estado/proveedores_guardia.dart';
 import '../../nucleo/formato.dart';
 import '../../navegacion/rutas.dart';
+import '../arriendos/fila_mas_arriendos.dart';
 import '../comunes/selector_modo_visual.dart';
 import 'acciones_de_turno.dart';
 
@@ -371,6 +372,7 @@ class _EstadoContenedorGuardia extends ConsumerState<ContenedorGuardia>
                     avisos: novedades),
                 fila(Icons.calendar_month_outlined, 'Mis turnos',
                     Rutas.misTurnos),
+                FilaMasArriendos(hoja: hoja, contextoPantalla: context),
                 Divider(color: p.linea),
                 const Padding(
                   padding: EdgeInsets.fromLTRB(16, 10, 16, 4),

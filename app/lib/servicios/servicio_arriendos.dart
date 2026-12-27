@@ -1,0 +1,294 @@
+// ============================================================================
+// Tomass Seguridad — Servicio de arriendos de espacios comunes
+// ============================================================================
+// Habla con la base de datos para el flujo del guardia:
+//
+//   1. Ver los espacios y qué pasa hoy en cada uno.
+//   2. ENTREGAR el espacio: fotos de entrada, garantía en efectivo (con foto
+//      del dinero) y firma del residente  →  RPC arriendo_entregar.
+//   3. RECIBIRLO: fotos de salida, descuento por daños, garantía devuelta (con
+//      foto del dinero) y firma de recibido  →  RPC arriendo_devolver.
+//
+// El guardia NO crea reservas: las crea la administración en el panel web.
+//
+// SIN CONEXIÓN: este flujo NO funciona sin internet. Entregar o recibir un
+// espacio sube fotos, una firma y mueve dinero; si quedara "encolado" el
+// guardia y el residente se irían creyendo que quedó registrado cuando no lo
+// está. Con mala señal se muestra el error y se puede reintentar sin perder
+// lo ya sacado (la pantalla conserva las fotos y la firma).
+//
+// Archivo nuevo y aditivo. Las fotos y firmas van al cajón privado `arriendos`
+// que crea la migración 58 (ruta <instalación>/<arriendo>/<archivo>); no se
+// toca ServicioFotos ni sus cajones.
+// ============================================================================
+
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image/image.dart' as img;
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../config/entorno.dart';
+import '../estado/proveedores.dart';
+import '../modelos/arriendo.dart';
+import '../nucleo/errores.dart';
+
+class ServicioArriendos {
+  ServicioArriendos(this._supabase);
+
+  final SupabaseClient _supabase;
+
+  /// Cajón privado creado por la migración 58.
+  static const cajon = 'arriendos';
+
+  Future<String?> _condominioActivo() async {
+    final id =
+        await _supabase.rpc('mi_condominio').timeout(Entorno.esperaMaxima);
+    return id as String?;
+  }
+
+  // --------------------------------------------------------------------------
+  // Lista de espacios con su estado de hoy
+  // --------------------------------------------------------------------------
+  Future<List<EspacioConEstado>> espaciosConEstado() async {
+    try {
+      final condominioId = await _condominioActivo();
+      if (condominioId == null) return const [];
+
+      final filasEspacios = await _supabase
+          .from('espacios_comunes')
+          .select()
+          .eq('instalacion_id', condominioId)
+          .eq('activo', true)
+          .order('nombre')
+          .timeout(Entorno.esperaMaxima);
+      final espacios = (filasEspacios as List)
+          .map((f) => EspacioComun.desdeMapa(Map<String, dynamic>.from(f)))
+          .toList();
+
+      final filasArriendos = await _supabase
+          .from('arriendos')
+          .select()
+          .eq('instalacion_id', condominioId)
+          .inFilter('estado', ['reservado', 'entregado'])
+          .order('inicio')
+          .limit(300)
+          .timeout(Entorno.esperaMaxima);
+      final arriendos = (filasArriendos as List)
+          .map((f) => Arriendo.desdeMapa(Map<String, dynamic>.from(f)))
+          .toList();
+
+      final ahora = DateTime.now();
+      final finDeHoy = DateTime(ahora.year, ahora.month, ahora.day + 1);
+
+      return [
+        for (final e in espacios)
+          EspacioConEstado(
+            espacio: e,
+            enUso: _primero(arriendos.where(
+                (a) => a.espacioId == e.id && a.estado == EstadoArriendo.entregado)),
+            reservaDeHoy: _primero(arriendos.where((a) =>
+                a.espacioId == e.id &&
+                a.estado == EstadoArriendo.reservado &&
+                a.inicio.isBefore(finDeHoy) &&
+                a.termino.isAfter(ahora.subtract(const Duration(hours: 12))))),
+          ),
+      ];
+    } catch (falla) {
+      throw Traductor.traducir(falla);
+    }
+  }
+
+  Arriendo? _primero(Iterable<Arriendo> lista) =>
+      lista.isEmpty ? null : lista.first;
+
+  Future<Arriendo> arriendo(String id) async {
+    try {
+      final fila = await _supabase
+          .from('arriendos')
+          .select()
+          .eq('id', id)
+          .single()
+          .timeout(Entorno.esperaMaxima);
+      return Arriendo.desdeMapa(Map<String, dynamic>.from(fila));
+    } catch (falla) {
+      throw Traductor.traducir(falla);
+    }
+  }
+
+  Future<List<ArriendoFoto>> fotosDelArriendo(String arriendoId) async {
+    try {
+      final filas = await _supabase
+          .from('arriendo_fotos')
+          .select()
+          .eq('arriendo_id', arriendoId)
+          .order('momento')
+          .timeout(Entorno.esperaMaxima);
+      return (filas as List)
+          .map((f) => ArriendoFoto.desdeMapa(Map<String, dynamic>.from(f)))
+          .toList();
+    } catch (falla) {
+      throw Traductor.traducir(falla);
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // Subidas al cajón privado "arriendos" (migración 58)
+  // --------------------------------------------------------------------------
+  // La ruta TIENE que ser  <instalación>/<arriendo>/<archivo>: la base de datos
+  // rechaza cualquier otra (arriendo_ruta_valida). Por eso no se usa
+  // ServicioFotos.subir, que arma rutas con <condominio>/<usuario>/…
+  Future<String> subirArchivo({
+    required File archivo,
+    required String instalacionId,
+    required String arriendoId,
+    required String etiqueta,
+  }) async {
+    final extension = archivo.path.split('.').last.toLowerCase();
+    final marca = DateTime.now().millisecondsSinceEpoch;
+    final ruta = '$instalacionId/$arriendoId/$etiqueta-$marca.$extension';
+    try {
+      await _supabase.storage
+          .from(cajon)
+          .upload(ruta, archivo, fileOptions: const FileOptions(upsert: false));
+      return ruta;
+    } on StorageException catch (falla) {
+      if (falla.statusCode == '413') {
+        throw const ErrorAmigable('La foto es demasiado grande.',
+            sePuedeReintentar: false);
+      }
+      throw Traductor.traducir(falla);
+    } catch (falla) {
+      throw Traductor.traducir(falla);
+    }
+  }
+
+  /// Anota una foto ya subida del arriendo (entrada o salida).
+  Future<void> registrarFoto({
+    required String arriendoId,
+    required String momento,
+    required String ruta,
+    String? comentario,
+  }) async {
+    try {
+      await _supabase.rpc('arriendo_agregar_foto', params: {
+        'p_arriendo': arriendoId,
+        'p_momento': momento,
+        'p_ruta': ruta,
+        'p_comentario': (comentario == null || comentario.trim().isEmpty)
+            ? null
+            : comentario.trim(),
+      }).timeout(Entorno.esperaMaxima);
+    } catch (falla) {
+      throw Traductor.traducir(falla);
+    }
+  }
+
+  /// Enlace temporal (1 hora) para mostrar una foto del cajón.
+  Future<String?> enlaceTemporal(String? ruta) async {
+    if (ruta == null || ruta.isEmpty) return null;
+    final guardado = _enlaces[ruta];
+    if (guardado != null && guardado.$2.isAfter(DateTime.now())) {
+      return guardado.$1;
+    }
+    try {
+      final enlace =
+          await _supabase.storage.from(cajon).createSignedUrl(ruta, 3600);
+      _enlaces[ruta] = (
+        enlace,
+        DateTime.now().add(const Duration(minutes: 50)),
+      );
+      return enlace;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  final Map<String, (String, DateTime)> _enlaces = {};
+
+  /// Bytes achicados de una foto del cajón, para meterla en el PDF.
+  Future<Uint8List?> bytesParaPdf(String? ruta) async {
+    if (ruta == null || ruta.isEmpty) return null;
+    try {
+      final original = await _supabase.storage.from(cajon).download(ruta);
+      return await compute(_achicar, original);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // Entregar y devolver
+  // --------------------------------------------------------------------------
+  Future<void> entregar({
+    required String arriendoId,
+    required int garantiaMonto,
+    required String? garantiaFotoRuta,
+    required String firmaRuta,
+    String? nota,
+  }) async {
+    try {
+      await _supabase.rpc('arriendo_entregar', params: {
+        'p_id': arriendoId,
+        'p_garantia_monto': garantiaMonto,
+        'p_garantia_foto_ruta': garantiaFotoRuta,
+        'p_firma_ruta': firmaRuta,
+        'p_nota': (nota == null || nota.trim().isEmpty) ? null : nota.trim(),
+      }).timeout(Entorno.esperaMaxima);
+    } catch (falla) {
+      throw Traductor.traducir(falla);
+    }
+  }
+
+  /// Devuelve lo que el servidor calculó como garantía a reintegrar.
+  Future<int> devolver({
+    required String arriendoId,
+    required int descuentoMonto,
+    required String? descuentoMotivo,
+    required String? devolucionFotoRuta,
+    required String? firmaRuta,
+  }) async {
+    try {
+      final r = await _supabase.rpc('arriendo_devolver', params: {
+        'p_id': arriendoId,
+        'p_descuento_monto': descuentoMonto,
+        'p_descuento_motivo':
+            (descuentoMotivo == null || descuentoMotivo.trim().isEmpty)
+                ? null
+                : descuentoMotivo.trim(),
+        'p_devolucion_foto_ruta': devolucionFotoRuta,
+        'p_firma_ruta': firmaRuta,
+      }).timeout(Entorno.esperaMaxima);
+      return (r is num) ? r.toInt() : 0;
+    } catch (falla) {
+      throw Traductor.traducir(falla);
+    }
+  }
+}
+
+/// Achica la foto para el PDF (función de nivel superior: la pide compute()).
+Uint8List _achicar(Uint8List original) {
+  try {
+    final d = img.decodeImage(original);
+    if (d == null) return original;
+    final chica = d.width > 720 ? img.copyResize(d, width: 720) : d;
+    return Uint8List.fromList(img.encodeJpg(chica, quality: 70));
+  } catch (_) {
+    return original;
+  }
+}
+
+// ============================================================================
+// Providers (viven acá para no tocar los archivos de estado existentes)
+// ============================================================================
+
+final servicioArriendosProvider = Provider<ServicioArriendos>((ref) {
+  return ServicioArriendos(ref.watch(supabaseProvider));
+});
+
+final espaciosConEstadoProvider =
+    FutureProvider.autoDispose<List<EspacioConEstado>>((ref) {
+  return ref.watch(servicioArriendosProvider).espaciosConEstado();
+});
