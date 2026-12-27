@@ -51,6 +51,8 @@ class ArriendoPdf {
     String? descuentoMotivo,
     num? reintegro,
     String? nota,
+    String? ocupante,
+    DateTime? llavesEn,
   }) async {
     final doc = pw.Document(
       title: '${esDevolucion ? 'Devolución' : 'Entrega'} de ${espacio.nombre}',
@@ -173,6 +175,19 @@ class ArriendoPdf {
           fila(esDevolucion ? 'Recibido por' : 'Entregado por', guardia),
           fila(esDevolucion ? 'Recibido el' : 'Entregado el',
               Formato.fechaYHora(DateTime.now())),
+          fila(
+              'Ocupante',
+              (ocupante != null && ocupante.trim().isNotEmpty)
+                  ? ocupante.trim()
+                  : (arriendo.ocupanteNombre ?? '').trim().isNotEmpty
+                      ? arriendo.ocupanteNombre!.trim()
+                      : arriendo.residenteNombre,
+              fuerte: true),
+          if (esDevolucion && arriendo.llavesEntregadasEn != null)
+            fila('Llaves entregadas',
+                Formato.fechaYHora(arriendo.llavesEntregadasEn!)),
+          fila(esDevolucion ? 'Llaves devueltas' : 'Llaves entregadas',
+              Formato.fechaYHora(llavesEn ?? DateTime.now())),
           if (nota != null && nota.trim().isNotEmpty)
             fila('Observación', nota.trim()),
           if (conGarantia) ...[
@@ -187,8 +202,11 @@ class ArriendoPdf {
           ],
           titulo(esDevolucion
               ? 'Fotos de entrada y de salida'
-              : 'Fotos de entrada'),
-          if (!esDevolucion)
+              : 'Fotos del lugar (opcionales)'),
+          if (!esDevolucion && fotosEntrada.isEmpty)
+            pw.Text('Sin fotos del lugar: el residente fue solo al espacio.',
+                style: const pw.TextStyle(fontSize: 9, color: _Tinta.gris))
+          else if (!esDevolucion)
             pw.Wrap(children: [
               for (var i = 0; i < fotosEntrada.length; i++)
                 foto(fotosEntrada[i], 'Foto ${i + 1}'),
@@ -227,10 +245,10 @@ class ArriendoPdf {
           pw.SizedBox(height: 10),
           pw.Text(
             esDevolucion
-                ? 'El residente firma haber recibido su garantía y haber '
-                    'devuelto el espacio.'
+                ? 'Se revisó el espacio junto al residente. El residente firma haber '
+                    'devuelto las llaves${conGarantia ? ' y recibido su garantía' : ''}.'
                 : 'El residente firma haber recibido el espacio en el estado '
-                    'que muestran las fotos'
+                    'indicado, haber recibido las llaves'
                     '${conGarantia ? ' y haber entregado la garantía en efectivo' : ''}.',
             style: const pw.TextStyle(fontSize: 9, color: _Tinta.gris),
           ),

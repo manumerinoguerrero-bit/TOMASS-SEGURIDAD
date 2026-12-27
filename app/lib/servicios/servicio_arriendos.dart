@@ -5,9 +5,9 @@
 //
 //   1. Ver los espacios y qué pasa hoy en cada uno.
 //   2. ENTREGAR el espacio: fotos de entrada, garantía en efectivo (con foto
-//      del dinero) y firma del residente  →  RPC arriendo_entregar.
+//      del dinero) y firma del residente  →  RPC arriendo_entregar_v2.
 //   3. RECIBIRLO: fotos de salida, descuento por daños, garantía devuelta (con
-//      foto del dinero) y firma de recibido  →  RPC arriendo_devolver.
+//      foto del dinero) y firma de recibido  →  RPC arriendo_devolver_v2.
 //
 // El guardia NO crea reservas: las crea la administración en el panel web.
 //
@@ -279,10 +279,16 @@ class ServicioArriendos {
     required String? garantiaFotoRuta,
     required String firmaRuta,
     String? nota,
+    String? ocupante,
+    bool llaves = true,
   }) async {
     try {
-      await _supabase.rpc('arriendo_entregar', params: {
+      await _supabase.rpc('arriendo_entregar_v2', params: {
         'p_id': arriendoId,
+        'p_ocupante': (ocupante == null || ocupante.trim().isEmpty)
+            ? null
+            : ocupante.trim(),
+        'p_llaves': llaves,
         'p_garantia_monto': garantiaMonto,
         'p_garantia_foto_ruta': garantiaFotoRuta,
         'p_firma_ruta': firmaRuta,
@@ -300,9 +306,11 @@ class ServicioArriendos {
     required String? descuentoMotivo,
     required String? devolucionFotoRuta,
     required String? firmaRuta,
+    bool llaves = true,
   }) async {
     try {
-      final r = await _supabase.rpc('arriendo_devolver', params: {
+      final r = await _supabase.rpc('arriendo_devolver_v2', params: {
+        'p_llaves': llaves,
         'p_id': arriendoId,
         'p_descuento_monto': descuentoMonto,
         'p_descuento_motivo':

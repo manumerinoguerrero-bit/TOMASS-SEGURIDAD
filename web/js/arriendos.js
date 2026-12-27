@@ -181,7 +181,7 @@ const Arriendos = (() => {
     if (S.cargando) { S.repetir = true; return; }
     S.cargando = true;
     const tbody = $('arrTbody');
-    tbody.innerHTML = '<tr><td colspan="7" class="cargando">Cargando…</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="cargando">Cargando…</td></tr>';
     try {
       if (!S.cargado) { await cargarEspacios(); S.cargado = true; }
       else llenarSelectorEspacios();
@@ -204,7 +204,7 @@ const Arriendos = (() => {
     } catch (e) {
       console.error(e);
       S.filas = [];
-      tbody.innerHTML = `<tr><td colspan="7" class="vacio">No pudimos cargar los arriendos: ${esc(e.message || e)}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="10" class="vacio">No pudimos cargar los arriendos: ${esc(e.message || e)}</td></tr>`;
       dibujarResumen();
     } finally {
       S.cargando = false;
@@ -259,7 +259,7 @@ const Arriendos = (() => {
     const filas = filasFiltradas();
     const tbody = $('arrTbody');
     if (!filas.length) {
-      tbody.innerHTML = '<tr><td colspan="7" class="vacio">No hay arriendos para esos filtros.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="vacio">No hay arriendos para esos filtros.</td></tr>';
       return;
     }
     tbody.innerHTML = filas.map((f) => {
@@ -271,6 +271,9 @@ const Arriendos = (() => {
         <td>${esc(f.depto || '')}</td>
         <td>${fechaCorta(f.inicio)}</td>
         <td>${fechaCorta(f.termino)}</td>
+        <td>${esc(f.ocupante_nombre || '—')}</td>
+        <td>${f.llaves_entregadas_en ? fechaCorta(f.llaves_entregadas_en) : '—'}</td>
+        <td>${f.llaves_devueltas_en ? fechaCorta(f.llaves_devueltas_en) : '—'}</td>
         <td>${garantia}</td>
         <td><span class="arr-chip arr-chip-${ev}">${ROTULOS[ev] || esc(ev)}</span></td>
       </tr>`;
@@ -300,6 +303,7 @@ const Arriendos = (() => {
       <h3 class="arr-det-titulo">${esc(nombreEspacio(f))} · ${esc(f.residente_nombre)}</h3>
       <div class="arr-det-sub">Depto ${esc(f.depto || '—')} · ${fechaLarga(f.inicio)} a ${soloHora(f.termino)}
         <span class="arr-chip arr-chip-${ev}">${ROTULOS[ev] || esc(ev)}</span></div>
+      <div class="arr-det-sub">Ocupante: <strong>${esc(f.ocupante_nombre || '—')}</strong> · Llaves entregadas: ${f.llaves_entregadas_en ? fechaLarga(f.llaves_entregadas_en) : '—'} · Llaves devueltas: ${f.llaves_devueltas_en ? fechaLarga(f.llaves_devueltas_en) : '—'}</div>
       <div id="arrDetCuerpo"><div class="cargando">Cargando fotos…</div></div>
       ${f.estado === 'reservado' ? `<button class="btn-descargar btn-pdf arr-cancelar" data-cancelar="${esc(f.id)}">Cancelar reserva</button>` : ''}`;
 
@@ -532,6 +536,9 @@ const Arriendos = (() => {
   const fila = (f) => ({
     espacio: nombreEspacio(f), residente: f.residente_nombre || '', depto: f.depto || '',
     inicio: fechaLarga(f.inicio), termino: terminoTxt(f),
+    ocupante: f.ocupante_nombre || '—',
+    llavesEnt: f.llaves_entregadas_en ? fechaLarga(f.llaves_entregadas_en) : '—',
+    llavesDev: f.llaves_devueltas_en ? fechaLarga(f.llaves_devueltas_en) : '—',
     entrego: f.entrega_guardia || '—', recibio: f.devolucion_guardia || '—',
     garantia: garantiaRecibida(f) > 0 ? plata(garantiaRecibida(f)) : (Number(f.garantia_monto) > 0 ? 'Pendiente' : 'Sin garantía'),
     descuento: Number(f.descuento_monto) > 0 ? plata(f.descuento_monto) : '—',
@@ -556,15 +563,15 @@ const Arriendos = (() => {
       const der = { halign: 'right' };
       doc.autoTable({
         startY: 48,
-        head: [['Espacio', 'Residente', 'Depto', 'Inicio', 'Término', 'Entregó', 'Recibió',
+        head: [['Espacio', 'Residente', 'Ocupante', 'Depto', 'Inicio', 'Término', 'Llaves entregadas', 'Llaves devueltas', 'Entregó', 'Recibió',
           'Garantía recibida', 'Descuento', 'Motivo', 'Devuelto', 'Estado']],
         body: d.filas.map((f) => {
           const r = fila(f);
-          return [r.espacio, r.residente, r.depto, r.inicio, r.termino, r.entrego, r.recibio,
+          return [r.espacio, r.residente, r.ocupante, r.depto, r.inicio, r.termino, r.llavesEnt, r.llavesDev, r.entrego, r.recibio,
             r.garantia, r.descuento, r.motivo, r.devuelto, r.estado];
         }),
         foot: [[
-          { content: `TOTALES · ${d.tot.cantidad} arriendo${d.tot.cantidad === 1 ? '' : 's'}`, colSpan: 7 },
+          { content: `TOTALES · ${d.tot.cantidad} arriendo${d.tot.cantidad === 1 ? '' : 's'}`, colSpan: 10 },
           { content: plata(d.tot.garantias), styles: der },
           { content: plata(d.tot.descuentos), styles: der },
           '',
@@ -577,10 +584,11 @@ const Arriendos = (() => {
         footStyles: { fillColor: [229, 231, 235], textColor: [26, 26, 46], fontStyle: 'bold' },
         alternateRowStyles: { fillColor: [248, 250, 252] },
         columnStyles: {
-          0: { cellWidth: 22 }, 1: { cellWidth: 30 }, 2: { cellWidth: 11 },
-          3: { cellWidth: 23 }, 4: { cellWidth: 20 }, 5: { cellWidth: 26 }, 6: { cellWidth: 26 },
-          7: { cellWidth: 20, halign: 'right' }, 8: { cellWidth: 18, halign: 'right' },
-          9: { cellWidth: 24 }, 10: { cellWidth: 18, halign: 'right' }, 11: { cellWidth: 'auto' },
+          0: { cellWidth: 17 }, 1: { cellWidth: 22 }, 2: { cellWidth: 22 }, 3: { cellWidth: 11 },
+          4: { cellWidth: 19 }, 5: { cellWidth: 16 }, 6: { cellWidth: 19 }, 7: { cellWidth: 19 },
+          8: { cellWidth: 18 }, 9: { cellWidth: 18 },
+          10: { cellWidth: 16, halign: 'right' }, 11: { cellWidth: 17, halign: 'right' },
+          12: { cellWidth: 20 }, 13: { cellWidth: 15, halign: 'right' }, 14: { cellWidth: 'auto' },
         },
         margin: { left: 14, right: 14 },
       });
@@ -599,7 +607,7 @@ const Arriendos = (() => {
       await cargarLibreriaExcel();
       const XLSX = window.XLSX;
       const libro = XLSX.utils.book_new();
-      const cab = ['Espacio', 'Residente', 'Depto', 'Inicio', 'Término', 'Entregó (guardia)',
+      const cab = ['Espacio', 'Residente', 'Ocupante', 'Depto', 'Inicio', 'Término', 'Llaves entregadas', 'Llaves devueltas', 'Entregó (guardia)',
         'Recibió (guardia)', 'Garantía recibida ($)', 'Descuento ($)', 'Motivo del descuento',
         'Garantía devuelta ($)', 'Estado'];
       const FILA_CAB = 4;                                   // fila 5 de la hoja
@@ -608,7 +616,7 @@ const Arriendos = (() => {
         [], cab,
         ...d.filas.map((f) => {
           const r = fila(f);
-          return [r.espacio, r.residente, r.depto, r.inicio, r.termino, r.entrego, r.recibio,
+          return [r.espacio, r.residente, r.ocupante, r.depto, r.inicio, r.termino, r.llavesEnt, r.llavesDev, r.entrego, r.recibio,
             garantiaRecibida(f), Number(f.descuento_monto) || 0, r.motivo,
             f.devolucion_monto != null ? Number(f.devolucion_monto) : '', r.estado];
         }),
@@ -616,18 +624,18 @@ const Arriendos = (() => {
       const ultima = aoa.length;                            // última fila de datos (1-based)
       aoa.push([`TOTALES · ${d.tot.cantidad} arriendo${d.tot.cantidad === 1 ? '' : 's'}` +
         (d.tot.canceladas ? ` (sin ${d.tot.canceladas} cancelada${d.tot.canceladas === 1 ? '' : 's'})` : ''),
-        '', '', '', '', '', '', d.tot.garantias, d.tot.descuentos, '', d.tot.devuelto, '']);
+        '', '', '', '', '', '', '', '', '', d.tot.garantias, d.tot.descuentos, '', d.tot.devuelto, '']);
       const hoja = XLSX.utils.aoa_to_sheet(aoa);
       const filaTot = aoa.length;                           // 1-based
-      ['H', 'I', 'K'].forEach((col) => {
+      ['K', 'L', 'N'].forEach((col) => {
         for (let r = FILA_CAB + 1; r <= filaTot; r++) {
           const c = hoja[`${col}${r}`];
           if (c && typeof c.v === 'number') c.z = '#,##0';
         }
       });
-      hoja['!cols'] = [18, 26, 8, 17, 17, 24, 24, 18, 14, 30, 18, 14].map((w) => ({ wch: w }));
-      hoja['!autofilter'] = { ref: `A${FILA_CAB}:L${ultima}` };
-      hoja['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 11 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 11 } }];
+      hoja['!cols'] = [18, 26, 24, 8, 17, 17, 17, 17, 24, 24, 18, 14, 30, 18, 14].map((w) => ({ wch: w }));
+      hoja['!autofilter'] = { ref: `A${FILA_CAB}:O${ultima}` };
+      hoja['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 14 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 14 } }];
       XLSX.utils.book_append_sheet(libro, hoja, 'Arriendos');
       XLSX.writeFile(libro, `${d.archivo}.xlsx`);
     } catch (e) {

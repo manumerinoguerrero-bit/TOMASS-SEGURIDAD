@@ -540,3 +540,46 @@ class AvisoArriendo extends StatelessWidget {
     );
   }
 }
+
+
+/// Casilla grande y bien visible para la constancia de llaves.
+class CasillaLlaves extends StatelessWidget {
+  const CasillaLlaves(
+      {super.key,
+      required this.valor, required this.texto, required this.alCambiar});
+  final bool valor;
+  final String texto;
+  final ValueChanged<bool>? alCambiar;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = paletaDe(context);
+    final color = p.noche ? Colores.primarioNoche : Colores.grafito;
+    return Material(
+      color: valor ? color.withValues(alpha: 0.14) : Colors.transparent,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: color, width: valor ? 2.5 : 1.5)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: alCambiar == null ? null : () => alCambiar!(!valor),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+          child: Row(children: [
+            Icon(valor ? Icons.check_box : Icons.check_box_outline_blank,
+                size: 34, color: color),
+            const SizedBox(width: 12),
+            Icon(Icons.vpn_key_outlined, size: 26, color: p.texto),
+            const SizedBox(width: 8),
+            Expanded(
+                child: Text(texto,
+                    style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: p.texto))),
+          ]),
+        ),
+      ),
+    );
+  }
+}

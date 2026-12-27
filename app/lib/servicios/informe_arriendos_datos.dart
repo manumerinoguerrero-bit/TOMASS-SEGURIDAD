@@ -185,6 +185,9 @@ class PeriodoInforme {
 // ----------------------------------------------------------------------------
 // Una fila del informe (lo que devuelve arriendos_listar)
 // ----------------------------------------------------------------------------
+DateTime? _aInstante(dynamic v) =>
+    v == null ? null : DateTime.tryParse(v.toString())?.toUtc();
+
 num _num(dynamic v) {
   if (v == null) return 0;
   if (v is num) return v;
@@ -209,6 +212,9 @@ class FilaInformeArriendo {
     this.descuentoMotivo,
     this.entregoGuardia,
     this.recibioGuardia,
+    this.ocupante,
+    this.llavesEntregadas,
+    this.llavesDevueltas,
   });
 
   final String id;
@@ -229,6 +235,12 @@ class FilaInformeArriendo {
   final String? descuentoMotivo;
   final String? entregoGuardia;
   final String? recibioGuardia;
+
+  /// Persona que ocupó el espacio y constancia de llaves (null en arriendos
+  /// anteriores a la migración 64).
+  final String? ocupante;
+  final DateTime? llavesEntregadas;
+  final DateTime? llavesDevueltas;
 
   bool get cancelado => estado == 'cancelado';
 
@@ -258,6 +270,9 @@ class FilaInformeArriendo {
         descuentoMotivo: m['descuento_motivo'] as String?,
         entregoGuardia: m['entrega_guardia'] as String?,
         recibioGuardia: m['devolucion_guardia'] as String?,
+        ocupante: m['ocupante_nombre'] as String?,
+        llavesEntregadas: _aInstante(m['llaves_entregadas_en']),
+        llavesDevueltas: _aInstante(m['llaves_devueltas_en']),
       );
 }
 
@@ -343,6 +358,14 @@ class FormatoInformeArriendos {
   static String hora(DateTime instante) =>
       _hora.format(ZonaChile.reloj(instante));
 
+  /// "27/12/2026 15:30" o "—" si no hay constancia (arriendos antiguos).
+  static String fechaHoraOGuion(DateTime? instante) => instante == null
+      ? '—'
+      : '${fecha(instante)} ${hora(instante)}';
+
+  static String ocupanteOGuion(FilaInformeArriendo f) =>
+      (f.ocupante ?? '').trim().isEmpty ? '—' : f.ocupante!.trim();
+
   /// "21/12/2026 10:00 a 15:00"; si cruza de día, "21/12/2026 22:00 a
   /// 22/12/2026 01:00".
   static String horario(DateTime inicio, DateTime termino) {
@@ -403,7 +426,10 @@ class CsvInformeArriendos {
       'Instalación',
       'Espacio',
       'Residente',
+      'Ocupante',
       'Depto',
+      'Llaves entregadas',
+      'Llaves devueltas',
       'Guardia que entregó',
       'Guardia que recibió',
       'Garantía recibida',
@@ -420,7 +446,10 @@ class CsvInformeArriendos {
         f.instalacionNombre,
         f.espacioNombre,
         f.residente,
+        FormatoInformeArriendos.ocupanteOGuion(f),
         f.depto ?? '',
+        FormatoInformeArriendos.fechaHoraOGuion(f.llavesEntregadas),
+        FormatoInformeArriendos.fechaHoraOGuion(f.llavesDevueltas),
         f.entregoGuardia ?? '',
         f.recibioGuardia ?? '',
         f.garantia.round().toString(),
@@ -438,6 +467,8 @@ class CsvInformeArriendos {
       '',
       '',
       '${totales.cantidad} arriendos',
+      '',
+      '',
       '',
       '',
       '',

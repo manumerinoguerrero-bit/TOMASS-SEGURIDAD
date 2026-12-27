@@ -61,6 +61,9 @@ class InformeArriendosPdf {
       if (variasInstalaciones) 'Instalación',
       'Espacio',
       'Residente',
+      'Ocupante',
+      'Llaves entr.',
+      'Llaves dev.',
       'Entregó',
       'Recibió',
       'Garantía',
@@ -75,6 +78,9 @@ class InformeArriendosPdf {
     if (variasInstalaciones) anchos[c++] = const pw.FlexColumnWidth(2);
     anchos[c++] = const pw.FlexColumnWidth(1.7);
     anchos[c++] = const pw.FlexColumnWidth(2.6);
+    anchos[c++] = const pw.FlexColumnWidth(2.2);
+    anchos[c++] = const pw.FlexColumnWidth(1.9);
+    anchos[c++] = const pw.FlexColumnWidth(1.9);
     anchos[c++] = const pw.FlexColumnWidth(2);
     anchos[c++] = const pw.FlexColumnWidth(2);
     anchos[c++] = const pw.FlexColumnWidth(1.3);
@@ -108,6 +114,15 @@ class InformeArriendosPdf {
             if (variasInstalaciones) _pad(celda(filas[i].instalacionNombre)),
             _pad(celda(filas[i].espacioNombre)),
             _pad(celda(FormatoInformeArriendos.residenteYDepto(filas[i]))),
+            // La fuente base del PDF no dibuja la raya larga: se usa '-'.
+            _pad(celda(FormatoInformeArriendos.ocupanteOGuion(filas[i])
+                .replaceAll('—', '-'))),
+            _pad(celda(FormatoInformeArriendos.fechaHoraOGuion(
+                    filas[i].llavesEntregadas)
+                .replaceAll('—', '-'))),
+            _pad(celda(FormatoInformeArriendos.fechaHoraOGuion(
+                    filas[i].llavesDevueltas)
+                .replaceAll('—', '-'))),
             _pad(celda(filas[i].entregoGuardia ?? '-')),
             _pad(celda(filas[i].recibioGuardia ?? '-')),
             _pad(celda(

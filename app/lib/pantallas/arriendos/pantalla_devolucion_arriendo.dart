@@ -4,12 +4,15 @@
 // Una sola pantalla con scroll:
 //   * Las fotos de entrada junto a las nuevas de salida (mismo lugar, mismo
 //     orden), con comentario opcional si hay daños.
+//   * El guardia ACOMPAÑA al residente a revisar cómo entrega el espacio y saca
+//     las fotos de respaldo (limpio y aseado). Mínimo 1 a 2 fotos.
+//   * Constancia "Recibí las llaves" (obligatoria).
 //   * Descuento por daños con su motivo (solo donde hay garantía).
 //   * "Garantía a devolver" = garantía − descuento, calculada en vivo.
 //   * Foto del dinero entregado y firma de recibido  →  "Cerrar arriendo".
 //
 // Al confirmar: subir fotos de salida → registrarlas → subir dinero y firma →
-// RPC arriendo_devolver → PDF. Si algo falla se reintenta sin repetir lo
+// RPC arriendo_devolver_v2 → PDF. Si algo falla se reintenta sin repetir lo
 // ya hecho. Sin conexión NO se puede cerrar (ver servicio_arriendos.dart).
 // ============================================================================
 
@@ -29,7 +32,7 @@ import '../../servicios/servicio_arriendos.dart';
 import 'arriendo_pdf.dart';
 import 'arriendos_comunes.dart';
 
-const int _maxExtras = 4;
+const int _maxExtras = 6;
 
 final _fotosDelArriendoProvider = FutureProvider.autoDispose
     .family<List<ArriendoFoto>, String>((ref, arriendoId) {
@@ -64,6 +67,7 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
   final SignatureController _firma = nuevaFirma();
   File? _fotoDinero;
   String? _rutaDinero;
+  bool _llaves = false;
   bool _enviando = false;
   String? _problema;
 
@@ -160,7 +164,9 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
   int _salidasTomadas() => _porEntrada.length + _extras.length;
 
   String? _validar(int entradas) {
-    final requeridas = entradas == 0 ? 1 : (entradas < 4 ? entradas : 4);
+    // Sin fotos de entrada (el residente va solo al espacio): al menos 2 de
+    // salida. Con fotos de entrada: una por cada una, hasta 2.
+    final requeridas = entradas == 0 ? 2 : (entradas < 2 ? entradas : 2);
     if (_salidasTomadas() < requeridas) {
       return 'Faltan fotos de salida: saque al menos $requeridas '
           '(${_salidasTomadas()} de $requeridas).';
@@ -172,6 +178,7 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
       return 'Falta la foto del dinero entregado.';
     }
     if (_firma.isEmpty) return 'Falta la firma de recibido.';
+    if (!_llaves) return 'Confirme que recibió las llaves.';
     return null;
   }
 
@@ -234,6 +241,7 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
         descuentoMotivo: _conGarantia ? _motivo.text : null,
         devolucionFotoRuta: devuelve ? _rutaDinero : null,
         firmaRuta: rutaFirma,
+        llaves: _llaves,
       );
 
       // 4) PDF (si falla, el cierre ya quedó registrado igual).
@@ -270,6 +278,7 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
           descuentoMonto: _descuentoInt,
           descuentoMotivo: _motivo.text,
           reintegro: reintegro,
+          llavesEn: DateTime.now(),
         );
         await Printing.sharePdf(
             bytes: pdf,
@@ -348,7 +357,7 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
               ],
             ),
           ),
-          const Rotulo('Fotos de entrada y de salida'),
+          const Rotulo('Revisión con el residente: fotos de salida'),
           if (fotos.isLoading)
             const Padding(
                 padding: EdgeInsets.all(24),
@@ -387,7 +396,8 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
                 ),
               ),
             if (entradas.isEmpty)
-              Text('Este arriendo no tiene fotos de entrada registradas.',
+              Text('Sin fotos de entrada (el residente fue solo al espacio). '
+                  'Acompáñelo a revisar y saque al menos 2 fotos de cómo lo entrega.',
                   style: TextStyle(fontSize: 14, color: p.textoSuave)),
             // Fotos de salida extra (algo que no estaba en las de entrada).
             if (_extras.isNotEmpty)
@@ -424,7 +434,8 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
               ),
             ),
             Text(
-              'Toque una foto de salida para comentarla si hay daños o suciedad.',
+              'Acompañe al residente a revisar: saque fotos de que quedó limpio y aseado. '
+              'Toque una foto para comentarla si hay daños o suciedad.',
               style: TextStyle(fontSize: 13, color: p.textoSuave),
             ),
           ],
@@ -537,6 +548,12 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
           RecuadroFirma(
             controlador: _firma,
             alBorrar: _enviando ? null : () => setState(() => _firma.clear()),
+          ),
+          const SizedBox(height: 12),
+          CasillaLlaves(
+            valor: _llaves,
+            texto: 'Recibí las llaves',
+            alCambiar: _enviando ? null : (v) => setState(() => _llaves = v),
           ),
           if (_problema != null) AvisoArriendo(_problema!),
         ],

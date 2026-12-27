@@ -2,14 +2,16 @@
 // Tomass Seguridad — Arriendos: ENTREGA del espacio (pantalla 2)
 // ============================================================================
 // Pasos (la garantía solo aparece en quincho y sala multiuso):
-//   1. Residente y horario de la reserva (la reserva la hizo la administración)
-//   2. Fotos de entrada (4 a 6) con comentario opcional
-//   3. Garantía en efectivo: monto (prellenado) + foto del dinero
-//   4. Firma del residente  →  "Entregar y generar PDF"
+//   1. Residente, horario y ¿QUIÉN OCUPARÁ el espacio? (por defecto el
+//      residente). Fotos del lugar OPCIONALES (0 a 6): el residente va solo
+//      al espacio, el guardia no lo acompaña en la entrega.
+//   2. Garantía en efectivo: monto (prellenado) + foto del dinero
+//   3. Firma del residente + "Entregué las llaves" (obligatorio)
+//      →  "Entregar y generar PDF"
 //
 // Orden al confirmar (si algo falla se puede reintentar sin repetir lo ya
 // hecho): subir fotos → registrarlas → subir dinero y firma → RPC
-// arriendo_entregar → PDF.
+// arriendo_entregar_v2 → PDF.
 // Sin conexión NO se puede entregar (ver servicio_arriendos.dart).
 // ============================================================================
 
@@ -30,7 +32,6 @@ import '../../servicios/servicio_arriendos.dart';
 import 'arriendo_pdf.dart';
 import 'arriendos_comunes.dart';
 
-const int _minFotos = 4;
 const int _maxFotos = 6;
 
 class _FotoLocal {
@@ -72,17 +73,20 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
   File? _fotoDinero;
   String? _rutaDinero;
   bool _conforme = false;
+  bool _llaves = false;
+  late final TextEditingController _ocupante =
+      TextEditingController(text: widget.arriendo.residenteNombre);
   bool _enviando = false;
   String? _problema;
 
   bool get _conGarantia => widget.espacio.requiereGarantia;
-  int get _totalPasos => _conGarantia ? 4 : 3;
+  int get _totalPasos => _conGarantia ? 3 : 2;
 
-  // Paso lógico: 0 residente, 1 fotos, 2 garantía (si aplica), 3 firma.
+  // Paso lógico: 0 ocupante (+ fotos opcionales), 1 garantía (si aplica),
+  // último: firma y llaves.
   String get _clavePaso => switch (_paso) {
         0 => 'residente',
-        1 => 'fotos',
-        2 => _conGarantia ? 'garantia' : 'firma',
+        1 => _conGarantia ? 'garantia' : 'firma',
         _ => 'firma',
       };
 
@@ -91,6 +95,7 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
   @override
   void dispose() {
     _monto.dispose();
+    _ocupante.dispose();
     _nota.dispose();
     _firma.dispose();
     super.dispose();
@@ -180,10 +185,9 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
   // ---------------------------------------------------------------- pasos
   String? _validarPaso() {
     switch (_clavePaso) {
-      case 'fotos':
-        if (_fotos.length < _minFotos) {
-          return 'Faltan fotos: saque al menos $_minFotos '
-              '(${_fotos.length} de $_minFotos).';
+      case 'residente':
+        if (_ocupante.text.trim().isEmpty) {
+          return 'Escriba quién ocupará el espacio.';
         }
       case 'garantia':
         if (_montoInt <= 0) return 'Escriba el monto de la garantía recibida.';
@@ -193,6 +197,7 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
       case 'firma':
         if (_firma.isEmpty) return 'Falta la firma del residente.';
         if (!_conforme) return 'Marque que el residente recibe el espacio.';
+        if (!_llaves) return 'Confirme la entrega de las llaves.';
     }
     return null;
   }
@@ -336,6 +341,8 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
         garantiaFotoRuta: _conGarantia ? _rutaDinero : null,
         firmaRuta: rutaFirma,
         nota: _nota.text,
+        ocupante: _ocupante.text,
+        llaves: _llaves,
       );
 
       // 4) PDF (si falla, la entrega ya quedó registrada igual).
@@ -357,6 +364,8 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
           fotoDinero: _fotoDinero == null ? null : await _fotoDinero!.readAsBytes(),
           firma: await archivoFirma.readAsBytes(),
           nota: _nota.text,
+          ocupante: _ocupante.text.trim(),
+          llavesEn: DateTime.now(),
         );
         await Printing.sharePdf(
             bytes: pdf,
@@ -390,12 +399,11 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
     final p = paletaDe(context);
     final ultimo = _paso == _totalPasos - 1;
     final titulos = _conGarantia
-        ? ['Residente y horario', 'Fotos de entrada', 'Garantía', 'Firma del residente']
-        : ['Residente y horario', 'Fotos de entrada', 'Firma del residente'];
+        ? ['Ocupante y horario', 'Garantía', 'Firma y llaves']
+        : ['Ocupante y horario', 'Firma y llaves'];
 
     final textoBoton = switch (_clavePaso) {
-      'residente' => 'Continuar a fotos de entrada',
-      'fotos' => _conGarantia ? 'Continuar a garantía' : 'Continuar a firma',
+      'residente' => _conGarantia ? 'Continuar a garantía' : 'Continuar a firma',
       'garantia' => 'Continuar a firma',
       _ => 'Entregar y generar PDF',
     };
@@ -435,7 +443,6 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
             const SizedBox(height: 14),
             switch (_clavePaso) {
               'residente' => _pasoResidente(p),
-              'fotos' => _pasoFotos(p),
               'garantia' => _pasoGarantia(p),
               _ => _pasoFirma(p),
             },
@@ -521,6 +528,16 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
         ),
         const SizedBox(height: 14),
         TextField(
+          controller: _ocupante,
+          maxLength: 120,
+          textCapitalization: TextCapitalization.words,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+              labelText: '¿Quién ocupará el espacio?',
+              helperText: 'Por defecto, el residente.'),
+        ),
+        const SizedBox(height: 6),
+        TextField(
           controller: _nota,
           maxLength: 300,
           maxLines: 2,
@@ -528,6 +545,9 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
           decoration: const InputDecoration(
               labelText: 'Observación de la entrega (opcional)'),
         ),
+        const SizedBox(height: 8),
+        const Rotulo('Fotos del lugar (opcional)'),
+        _pasoFotos(p),
       ],
     );
   }
@@ -560,7 +580,8 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
         ),
         const SizedBox(height: 10),
         Text(
-          '${_fotos.length} fotos tomadas · mínimo $_minFotos, máximo $_maxFotos.'
+          'Opcional: el residente va solo al espacio. '
+          '${_fotos.length} de máximo $_maxFotos fotos.'
           '\nToque una foto para comentarla (daños, manchas) o repetirla.',
           style: TextStyle(fontSize: 13.5, color: p.textoSuave),
         ),
@@ -637,13 +658,14 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
           hijo: Column(children: [
             _dato(p, 'Espacio', widget.espacio.nombre),
             _dato(p, 'Residente', a.residenteYDepto),
+            _dato(p, 'Ocupará', _ocupante.text.trim(), fuerte: true),
             _dato(p, 'Horario',
                 '${Formato.hora(a.inicio)} a ${Formato.hora(a.termino)}'),
             if (_conGarantia)
               _dato(p, 'Garantía', '${pesos(_montoInt)} en efectivo',
                   fuerte: true,
                   color: p.noche ? Colores.primarioNoche : Colores.grafito),
-            _dato(p, 'Fotos de entrada', '${_fotos.length}'),
+            _dato(p, 'Fotos del lugar', _fotos.isEmpty ? 'Sin fotos' : '${_fotos.length}'),
           ]),
         ),
         const Rotulo('Firma digital del residente'),
@@ -659,10 +681,17 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
           controlAffinity: ListTileControlAffinity.leading,
           title: Text(
               'Recibo el espacio (${widget.espacio.nombre}) en el estado '
-              'indicado en las fotos.',
+              'indicado.',
               style: TextStyle(fontSize: 14.5, color: p.texto)),
+        ),
+        const SizedBox(height: 6),
+        CasillaLlaves(
+          valor: _llaves,
+          texto: 'Entregué las llaves',
+          alCambiar: _enviando ? null : (v) => setState(() => _llaves = v),
         ),
       ],
     );
   }
 }
+
