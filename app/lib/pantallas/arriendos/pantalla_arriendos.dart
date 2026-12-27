@@ -21,6 +21,7 @@ import '../../nucleo/formato.dart';
 import '../../servicios/servicio_arriendos.dart';
 import 'arriendos_comunes.dart';
 import 'pantalla_devolucion_arriendo.dart';
+import 'pantalla_entrega_directa_arriendo.dart';
 import 'pantalla_entrega_arriendo.dart';
 
 class PantallaArriendos extends ConsumerWidget {
@@ -123,6 +124,20 @@ class _TarjetaEspacio extends ConsumerWidget {
       ref.invalidate(espaciosConEstadoProvider);
     }
 
+    // Entrega directa: sin reserva cargada, el guardia registra lo que ocurre.
+    Future<void> entregaDirecta() async {
+      final arriendo = await Navigator.of(context).push<Arriendo>(
+          MaterialPageRoute<Arriendo>(
+              builder: (_) => ConTemaArriendos(
+                  hijo: PantallaEntregaDirectaArriendo(espacio: e))));
+      if (arriendo == null) {
+        ref.invalidate(espaciosConEstadoProvider);
+        return;
+      }
+      if (!context.mounted) return;
+      await abrir(PantallaEntregaArriendo(arriendo: arriendo, espacio: e));
+    }
+
     return TarjetaArriendo(
       hijo: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -211,9 +226,30 @@ class _TarjetaEspacio extends ConsumerWidget {
                 child: const Text('Entregar espacio'),
               ),
             )
-          else
-            Text('Las reservas las hace la administración.',
+          else ...[
+            SizedBox(
+              height: 56,
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: entregaDirecta,
+                icon: const Icon(Icons.key_rounded),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: colorPrimario(p),
+                  foregroundColor: textoSobrePrimario(p),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.circular(Medidas.redondeoChico)),
+                  textStyle: GoogleFonts.inter(
+                      fontSize: 16.5, fontWeight: FontWeight.w800),
+                ),
+                label: const Text('Registrar entrega directa'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text('Las reservas las lleva la administración.',
                 style: TextStyle(fontSize: 13, color: p.textoSuave)),
+          ],
         ],
       ),
     );

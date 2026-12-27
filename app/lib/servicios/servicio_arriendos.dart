@@ -220,6 +220,33 @@ class ServicioArriendos {
   }
 
   // --------------------------------------------------------------------------
+  // Entrega directa (migración 62): sin reserva previa de la administración
+  // --------------------------------------------------------------------------
+  /// Registra un arriendo desde el teléfono del guardia (inicio = ahora) y
+  /// devuelve el arriendo recién creado, en estado "reservado", para seguir
+  /// con la entrega de siempre.
+  Future<Arriendo> registrarDirecto({
+    required String espacioId,
+    required String residente,
+    String? depto,
+    required DateTime inicio,
+    required DateTime termino,
+  }) async {
+    try {
+      final id = await _supabase.rpc('arriendo_registrar_directo', params: {
+        'p_espacio': espacioId,
+        'p_residente': residente.trim(),
+        'p_depto': (depto == null || depto.trim().isEmpty) ? null : depto.trim(),
+        'p_inicio': inicio.toUtc().toIso8601String(),
+        'p_termino': termino.toUtc().toIso8601String(),
+      }).timeout(Entorno.esperaMaxima);
+      return await arriendo(id as String);
+    } catch (falla) {
+      throw Traductor.traducir(falla);
+    }
+  }
+
+  // --------------------------------------------------------------------------
   // Entregar y devolver
   // --------------------------------------------------------------------------
   Future<void> entregar({
