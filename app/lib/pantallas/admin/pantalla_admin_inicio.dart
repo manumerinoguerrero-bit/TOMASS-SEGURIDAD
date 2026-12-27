@@ -26,6 +26,7 @@ import '../../navegacion/rutas.dart';
 import '../../nucleo/errores.dart';
 import '../comunes/componentes.dart';
 import 'acciones_admin.dart';
+import 'pantalla_informe_arriendos.dart';
 
 class PantallaAdminInicio extends ConsumerWidget {
   const PantallaAdminInicio({super.key});
@@ -176,6 +177,14 @@ class PantallaAdminInicio extends ConsumerWidget {
                 detalle: 'Descargar informes de accesos, turnos, rondas '
                     'y novedades',
                 alTocar: () => context.push(Rutas.adminInformes),
+              ),
+              _Acceso(
+                icono: Icons.pool_rounded,
+                titulo: 'Informe de arriendos',
+                detalle: 'Quincho, sala multiuso y más: por día, semana '
+                    'o mes, en PDF y Excel',
+                alTocar: () => Navigator.of(context)
+                    .push(PantallaInformeArriendos.ruta()),
               ),
               _Acceso(
                 icono: Icons.folder_zip_rounded,
