@@ -59,6 +59,7 @@
 .arr-fila-monto strong.arr-verde { color: var(--verde-oscuro); }
 .arr-descuento { margin-top: 10px; background: #FDE6C8; color: #92400E; border-radius: 8px; padding: 10px 12px; font-size: 13px; font-weight: 700; }
 .arr-cancelar { margin-top: 14px; width: 100%; }
+.arr-comprobante { margin: 12px 0 4px; width: 100%; }
 
 .arr-modal-caja { max-width: 520px; }
 .arr-form { display: grid; gap: 12px; margin-top: 14px; }
