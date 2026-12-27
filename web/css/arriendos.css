@@ -71,3 +71,22 @@
 .arr-form-botones { display: flex; justify-content: flex-end; gap: 8px; }
 .arr-form-botones .btn-neutro { background: #fff; color: var(--grafito); border: 1px solid #CBD2DC; border-radius: var(--radio); min-height: var(--alto-tactil); padding: 0 16px; font-weight: 600; cursor: pointer; }
 .arr-form-botones .btn-neutro:hover { background: #F3F6FB; }
+
+/* ---- Pago del uso (migración 61): símbolo además del color ---- */
+.arr-pago-pagado { background: #DCFCE7; color: var(--verde-oscuro); }
+.arr-pago-pendiente { background: #FDE6C8; color: #92400E; }
+.arr-pago-pagado::before { content: "✓ "; }
+.arr-pago-pendiente::before { content: "○ "; }
+.arr-pago-det { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--linea); }
+.arr-pago-nota { font-size: 12px; color: var(--texto-suave-ac); margin: 4px 0 8px; }
+.arr-btn-pago { width: 100%; }
+
+/* ---- Víspera de festivo y turnos en la nueva reserva ---- */
+.arr-form label.arr-check { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; color: var(--grafito); cursor: pointer; }
+.arr-form label.arr-check input { min-height: 0; width: 22px; height: 22px; padding: 0; flex: none; }
+.arr-turnos:empty { display: none; }
+.arr-turnos-txt { font-size: 13px; color: var(--texto-suave-ac); }
+.arr-turnos-no { color: #991B1B; font-weight: 600; }
+.arr-turnos-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.arr-turno-btn { background: #fff; color: var(--grafito); border: 1px solid #CBD2DC; border-radius: var(--radio); min-height: var(--alto-tactil); padding: 0 16px; font-weight: 700; font-size: 14px; cursor: pointer; }
+.arr-turno-btn:hover { background: #F3F6FB; }

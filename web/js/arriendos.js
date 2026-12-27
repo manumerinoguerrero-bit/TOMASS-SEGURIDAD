@@ -24,6 +24,10 @@ const Arriendos = (() => {
   const RPC_LISTAR = 'arriendos_listar';
   const RPC_CREAR = 'arriendo_crear';
   const RPC_CANCELAR = 'arriendo_cancelar';
+  const RPC_PAGADO = 'arriendo_marcar_pagado';   // migración 61
+  // Espacios que cobran el uso ($15.000 por turno, se paga a la administración).
+  // La base no tiene una columna que lo diga: se asume por tipo (migración 61).
+  const TIPOS_QUE_COBRAN = ['quincho', 'sala_multiuso'];
 
   const S = {
     cargado: false,
@@ -66,6 +70,18 @@ const Arriendos = (() => {
   const ROTULOS = {
     reservado: 'Reservado', entregado: 'Entregado', devuelto: 'Devuelto',
     descuento: 'Con descuento', cancelado: 'Cancelado',
+  };
+
+  const cobraUso = (f) => TIPOS_QUE_COBRAN.includes(f.espacio_tipo);
+  // Pago del uso: solo informativo, nunca bloquea la entrega ni la devolución.
+  function pagoVisible(f) {
+    if (!cobraUso(f) || f.estado === 'cancelado') return null;
+    return f.pagado_en ? 'pagado' : 'pendiente';
+  }
+  const ROTULOS_PAGO = { pagado: 'Pagado', pendiente: 'Pendiente' };
+  const chipPago = (f) => {
+    const pv = pagoVisible(f);
+    return pv ? `<span class="arr-chip arr-pago-${pv}">${ROTULOS_PAGO[pv]}</span>` : '—';
   };
 
   function nombreEspacio(f) {
@@ -112,7 +128,7 @@ const Arriendos = (() => {
     if (S.cargando) return;
     S.cargando = true;
     const tbody = $('arrTbody');
-    tbody.innerHTML = '<tr><td colspan="7" class="cargando">Cargando…</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="cargando">Cargando…</td></tr>';
     try {
       if (!S.cargado) { await cargarEspacios(); S.cargado = true; }
       else llenarSelectorEspacios();
@@ -134,7 +150,7 @@ const Arriendos = (() => {
     } catch (e) {
       console.error(e);
       S.filas = [];
-      tbody.innerHTML = `<tr><td colspan="7" class="vacio">No pudimos cargar los arriendos: ${esc(e.message || e)}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="vacio">No pudimos cargar los arriendos: ${esc(e.message || e)}</td></tr>`;
       dibujarResumen();
     } finally {
       S.cargando = false;
@@ -188,7 +204,7 @@ const Arriendos = (() => {
     const filas = filasFiltradas();
     const tbody = $('arrTbody');
     if (!filas.length) {
-      tbody.innerHTML = '<tr><td colspan="7" class="vacio">No hay arriendos para esos filtros.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" class="vacio">No hay arriendos para esos filtros.</td></tr>';
       return;
     }
     tbody.innerHTML = filas.map((f) => {
@@ -201,6 +217,7 @@ const Arriendos = (() => {
         <td>${fechaCorta(f.inicio)}</td>
         <td>${fechaCorta(f.termino)}</td>
         <td>${garantia}</td>
+        <td>${chipPago(f)}</td>
         <td><span class="arr-chip arr-chip-${ev}">${ROTULOS[ev] || esc(ev)}</span></td>
       </tr>`;
     }).join('');
@@ -230,6 +247,11 @@ const Arriendos = (() => {
       <div class="arr-det-sub">Depto ${esc(f.depto || '—')} · ${fechaLarga(f.inicio)} a ${soloHora(f.termino)}
         <span class="arr-chip arr-chip-${ev}">${ROTULOS[ev] || esc(ev)}</span></div>
       <div id="arrDetCuerpo"><div class="cargando">Cargando fotos…</div></div>
+      ${pagoVisible(f) ? `<div class="arr-pago-det">
+        <div class="arr-fila-monto"><span>Pago del uso</span>${chipPago(f)}</div>
+        ${f.pagado_en ? `<div class="arr-pago-nota">Pagado a la administración el ${fechaLarga(f.pagado_en)}.</div>` : '<div class="arr-pago-nota">El uso se paga a la administración. No bloquea la entrega ni la devolución.</div>'}
+        <button class="btn-descargar arr-btn-pago" data-pagar="${esc(f.id)}" data-pagado="${f.pagado_en ? '0' : '1'}">${f.pagado_en ? 'Quitar pago' : 'Marcar pagado'}</button>
+      </div>` : ''}
       ${f.estado === 'reservado' ? `<button class="btn-descargar btn-pdf arr-cancelar" data-cancelar="${esc(f.id)}">Cancelar reserva</button>` : ''}`;
 
     let fotos = S.cache[f.id]?.fotos;
@@ -321,6 +343,8 @@ const Arriendos = (() => {
             <label>Inicio <input id="arrFIni" type="datetime-local" required value="${aInputLocal(ahora)}"></label>
             <label>Término <input id="arrFFin" type="datetime-local" required value="${aInputLocal(fin)}"></label>
           </div>
+          <label class="arr-check"><input id="arrFVispera" type="checkbox"> Víspera de festivo</label>
+          <div id="arrFTurnos" class="arr-turnos" aria-live="polite"></div>
           <div id="arrFError" class="arr-form-error oculto" role="alert"></div>
           <div class="arr-form-botones">
             <button type="button" class="btn-neutro" id="arrFCancelar">Cancelar</button>
@@ -332,6 +356,9 @@ const Arriendos = (() => {
     llenarEspaciosForm();
     $('arrFInst').addEventListener('change', llenarEspaciosForm);
     $('arrFEsp').addEventListener('change', mostrarInfoEspacio);
+    $('arrFIni').addEventListener('change', mostrarTurnos);
+    $('arrFVispera').addEventListener('change', mostrarTurnos);
+    $('arrFTurnos').addEventListener('click', elegirTurno);
     $('arrModalCerrar').addEventListener('click', cerrarReserva);
     $('arrFCancelar').addEventListener('click', cerrarReserva);
     $('arrForm').addEventListener('submit', guardarReserva);
@@ -348,12 +375,55 @@ const Arriendos = (() => {
       : '<option value="">Esta instalación no tiene espacios</option>';
     mostrarInfoEspacio();
   }
+
+  // Turnos del reglamento de Milagros (solo quincho y sala multiuso). El servidor
+  // (arriendo_crear, migración 61) es quien manda; esto solo orienta a quien reserva.
+  const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  function turnosDelDia(tipo, fechaYmd, vispera) {
+    if (!TIPOS_QUE_COBRAN.includes(tipo) || !fechaYmd) return null;
+    const [y, m, d] = fechaYmd.split('-').map(Number);
+    const dow = new Date(y, m - 1, d).getDay();           // 0 = domingo … 6 = sábado
+    if (dow === 1 && !vispera) return { dia: DIAS[dow], turnos: [] };
+    const largo = vispera || dow === 5 || dow === 6;
+    return { dia: DIAS[dow], turnos: [['10:00', '15:00'], ['16:00', largo ? '24:00' : '22:00']] };
+  }
+  function mostrarTurnos() {
+    const cont = $('arrFTurnos');
+    if (!cont) return;
+    const e = S.espacios.find((x) => x.id === $('arrFEsp').value);
+    const fecha = ($('arrFIni').value || '').slice(0, 10);
+    const t = e ? turnosDelDia(e.tipo, fecha, $('arrFVispera').checked) : null;
+    if (!t) { cont.innerHTML = ''; return; }
+    if (!t.turnos.length) {
+      cont.innerHTML = `<div class="arr-turnos-txt arr-turnos-no">El lunes no se arrienda ${e.tipo === 'quincho' ? 'el quincho' : 'la sala multiuso'}. Si es víspera de festivo, marca la casilla.</div>`;
+      return;
+    }
+    cont.innerHTML = `<div class="arr-turnos-txt">Turnos de ${esc(e.nombre)} el ${t.dia}${$('arrFVispera').checked ? ' (víspera de festivo)' : ''}: ` +
+      t.turnos.map((x) => `${x[0]}–${x[1]}`).join(' y ') +
+      `. La reserva debe quedar completa dentro de un turno.</div>
+      <div class="arr-turnos-btns">${t.turnos.map((x) =>
+        `<button type="button" class="btn-neutro arr-turno-btn" data-desde="${x[0]}" data-hasta="${x[1]}">${x[0]}–${x[1]}</button>`).join('')}</div>`;
+  }
+  function elegirTurno(ev) {
+    const b = ev.target.closest('.arr-turno-btn');
+    if (!b) return;
+    const fecha = ($('arrFIni').value || '').slice(0, 10);
+    if (!fecha) return;
+    $('arrFIni').value = `${fecha}T${b.dataset.desde}`;
+    if (b.dataset.hasta === '24:00') {
+      const [y, m, d] = fecha.split('-').map(Number);
+      $('arrFFin').value = `${ymd(new Date(y, m - 1, d + 1))}T00:00`;
+    } else {
+      $('arrFFin').value = `${fecha}T${b.dataset.hasta}`;
+    }
+  }
   function mostrarInfoEspacio() {
     const e = S.espacios.find((x) => x.id === $('arrFEsp').value);
     $('arrFInfo').textContent = !e ? '' :
       [e.requiere_garantia ? `Garantía en efectivo: ${plata(e.monto_garantia)}` : 'Sin garantía',
         e.hora_desde && e.hora_hasta ? `Horario permitido ${String(e.hora_desde).slice(0, 5)}–${String(e.hora_hasta).slice(0, 5)}` : '']
         .filter(Boolean).join(' · ');
+    mostrarTurnos();
   }
 
   function errorForm(msg) {
@@ -393,6 +463,7 @@ const Arriendos = (() => {
         p_depto: $('arrFDepto').value.trim(),
         p_inicio: ini.toISOString(),
         p_termino: fin.toISOString(),
+        p_vispera: $('arrFVispera').checked,
       });
       if (error) throw error;
       cerrarReserva();
@@ -424,6 +495,19 @@ const Arriendos = (() => {
     }
   }
 
+  async function marcarPagado(id, pagado) {
+    const f = S.filas.find((x) => x.id === id);
+    if (!f) return;
+    try {
+      const { error } = await supabaseClient.rpc(RPC_PAGADO, { p_id: id, p_pagado: pagado });
+      if (error) throw error;
+      aviso(pagado ? 'Pago del uso marcado como pagado.' : 'Se quitó la marca de pago.', 'ok');
+      await cargar();
+    } catch (e) {
+      aviso('No se pudo cambiar el pago: ' + (e.message || e), 'err');
+    }
+  }
+
   // ---- Exportar --------------------------------------------------------
   function datosExport() {
     const filas = filasFiltradas();
@@ -440,6 +524,7 @@ const Arriendos = (() => {
     motivo: f.descuento_motivo || '',
     devuelto: f.devolucion_monto != null ? plata(f.devolucion_monto) : '',
     estado: ROTULOS[estadoVisible(f)] || f.estado,
+    pago: ROTULOS_PAGO[pagoVisible(f)] || '—',
   });
 
   async function exportarPdf(boton) {
@@ -461,8 +546,8 @@ const Arriendos = (() => {
         `Descuentos aplicados: ${plata(sumaDesc)}`, 14, 44);
       doc.autoTable({
         startY: 48,
-        head: [['Espacio', 'Residente', 'Depto', 'Inicio', 'Término', 'Garantía', 'Descuento', 'Motivo', 'Devuelto', 'Estado']],
-        body: d.filas.map((f) => { const r = fila(f); return [r.espacio, r.residente, r.depto, r.inicio, r.termino, r.garantia, r.descuento, r.motivo, r.devuelto, r.estado]; }),
+        head: [['Espacio', 'Residente', 'Depto', 'Inicio', 'Término', 'Garantía', 'Pago', 'Descuento', 'Motivo', 'Devuelto', 'Estado']],
+        body: d.filas.map((f) => { const r = fila(f); return [r.espacio, r.residente, r.depto, r.inicio, r.termino, r.garantia, r.pago, r.descuento, r.motivo, r.devuelto, r.estado]; }),
         styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.8, overflow: 'linebreak' },
         headStyles: { fillColor: COLOR_GRAFITO_RGB, textColor: 255, fontStyle: 'bold' },
         alternateRowStyles: { fillColor: [248, 250, 252] },
@@ -489,12 +574,13 @@ const Arriendos = (() => {
           'Espacio': r.espacio, 'Residente': r.residente, 'Depto': r.depto,
           'Inicio': r.inicio, 'Término': r.termino,
           'Garantía recibida ($)': Number(f.garantia_monto) || 0,
+          'Pago del uso': r.pago,
           'Descuento ($)': Number(f.descuento_monto) || 0, 'Motivo del descuento': r.motivo,
           'Garantía devuelta ($)': f.devolucion_monto != null ? Number(f.devolucion_monto) : '',
           'Estado': r.estado,
         };
       }));
-      hoja['!cols'] = [18, 26, 8, 17, 17, 18, 14, 30, 18, 14].map((w) => ({ wch: w }));
+      hoja['!cols'] = [18, 26, 8, 17, 17, 18, 13, 14, 30, 18, 14].map((w) => ({ wch: w }));
       hoja['!autofilter'] = { ref: hoja['!ref'] };
       XLSX.utils.book_append_sheet(libro, hoja, 'Arriendos');
       XLSX.writeFile(libro, `arriendos-${nombreArchivoSeguro(d.nombreInst)}-${d.desde}-al-${d.hasta}.xlsx`);
@@ -529,6 +615,8 @@ const Arriendos = (() => {
     $('arrDetalle').addEventListener('click', (ev) => {
       const c = ev.target.closest('[data-cancelar]');
       if (c) return cancelarReserva(c.dataset.cancelar);
+      const pg = ev.target.closest('[data-pagar]');
+      if (pg) return marcarPagado(pg.dataset.pagar, pg.dataset.pagado === '1');
       const img = ev.target.closest('[data-ruta]');
       if (img && typeof mostrarImagenEnModal === 'function') {
         mostrarImagenEnModal(img.dataset.bucket, img.dataset.ruta, img.dataset.tit);
