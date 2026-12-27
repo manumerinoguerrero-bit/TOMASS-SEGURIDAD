@@ -135,7 +135,8 @@ class _TarjetaEspacio extends ConsumerWidget {
         return;
       }
       if (!context.mounted) return;
-      await abrir(PantallaEntregaArriendo(arriendo: arriendo, espacio: e));
+      await abrir(PantallaEntregaArriendo(
+          arriendo: arriendo, espacio: e, esDirecta: true));
     }
 
     return TarjetaArriendo(

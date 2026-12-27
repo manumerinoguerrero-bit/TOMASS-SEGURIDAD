@@ -246,6 +246,19 @@ class ServicioArriendos {
     }
   }
 
+  /// Anula un registro directo que el mismo guardia creó y todavía no entregó
+  /// (RPC arriendo_anular_directo, migración 62): lo pasa a "cancelado" y libera
+  /// el horario. Las fotos ya subidas quedan como respaldo.
+  Future<void> anularDirecto(String arriendoId) async {
+    try {
+      await _supabase
+          .rpc('arriendo_anular_directo', params: {'p_id': arriendoId})
+          .timeout(Entorno.esperaMaxima);
+    } catch (falla) {
+      throw Traductor.traducir(falla);
+    }
+  }
+
   // --------------------------------------------------------------------------
   // Entregar y devolver
   // --------------------------------------------------------------------------
