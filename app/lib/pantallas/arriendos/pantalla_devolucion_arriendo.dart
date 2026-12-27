@@ -9,11 +9,16 @@
 //   * Constancia "Recibí las llaves" (obligatoria).
 //   * Descuento por daños con su motivo (solo donde hay garantía).
 //   * "Garantía a devolver" = garantía − descuento, calculada en vivo.
-//   * Foto del dinero entregado y firma de recibido  →  "Cerrar arriendo".
+//   * Foto del dinero entregado y la ÚNICA firma: la del residente, al FINAL,
+//     en conformidad con la devolución de su dinero (solo si hubo garantía;
+//     piscina y cowork no llevan garantía ni firma)  →  "Cerrar arriendo".
+//
+// Al guardia no se le entrega ningún PDF: queda guardado en el sistema y el
+// administrador saca el comprobante desde su app o la web.
 //
 // Al confirmar: subir fotos de salida → registrarlas → subir dinero y firma →
-// RPC arriendo_devolver_v2 → PDF. Si algo falla se reintenta sin repetir lo
-// ya hecho. Sin conexión NO se puede cerrar (ver servicio_arriendos.dart).
+// RPC arriendo_devolver_v2. Si algo falla se reintenta sin repetir lo ya
+// hecho. Sin conexión NO se puede cerrar (ver servicio_arriendos.dart).
 // ============================================================================
 
 import 'dart:io';
@@ -21,7 +26,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:printing/printing.dart';
 import 'package:signature/signature.dart';
 
 import '../../estado/proveedores.dart';
@@ -29,7 +33,6 @@ import '../../modelos/arriendo.dart';
 import '../../nucleo/errores.dart';
 import '../../nucleo/formato.dart';
 import '../../servicios/servicio_arriendos.dart';
-import 'arriendo_pdf.dart';
 import 'arriendos_comunes.dart';
 
 const int _maxExtras = 6;
@@ -177,7 +180,9 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
     if (_conGarantia && _aDevolver > 0 && _fotoDinero == null) {
       return 'Falta la foto del dinero entregado.';
     }
-    if (_firma.isEmpty) return 'Falta la firma de recibido.';
+    if (_conGarantia && _firma.isEmpty) {
+      return 'Falta la firma del residente en conformidad.';
+    }
     if (!_llaves) return 'Confirme que recibió las llaves.';
     return null;
   }
@@ -190,8 +195,6 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
     }
     final servicio = ref.read(servicioArriendosProvider);
     final a = widget.arriendo;
-    final perfil = ref.read(perfilProvider).valueOrNull;
-    final mensajero = ScaffoldMessenger.of(context);
     final navegador = Navigator.of(context);
 
     setState(() {
@@ -227,12 +230,16 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
             arriendoId: a.id,
             etiqueta: 'devolucion');
       }
-      final archivoFirma = await firmaAArchivo(_firma, 'firma_devolucion');
-      final rutaFirma = await servicio.subirArchivo(
-          archivo: archivoFirma,
-          instalacionId: a.instalacionId,
-          arriendoId: a.id,
-          etiqueta: 'firma-devolucion');
+      // La firma solo existe cuando hubo garantía (piscina/cowork: no se pide).
+      String? rutaFirma;
+      if (_conGarantia) {
+        final archivoFirma = await firmaAArchivo(_firma, 'firma_devolucion');
+        rutaFirma = await servicio.subirArchivo(
+            archivo: archivoFirma,
+            instalacionId: a.instalacionId,
+            arriendoId: a.id,
+            etiqueta: 'firma-devolucion');
+      }
 
       // 3) Cerrar el arriendo. El servidor calcula el reintegro oficial.
       final reintegro = await servicio.devolver(
@@ -244,57 +251,12 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
         llaves: _llaves,
       );
 
-      // 4) PDF (si falla, el cierre ya quedó registrado igual).
-      var pdfOk = true;
-      try {
-        final fotosEntrada = <FotoParaPdf>[
-          for (final e in entradas)
-            FotoParaPdf(
-                bytes: await servicio.bytesParaPdf(e.ruta),
-                comentario: e.comentario),
-        ];
-        final fotosSalida = <FotoParaPdf>[
-          for (var i = 0; i < entradas.length; i++)
-            _porEntrada[i] == null
-                ? const FotoParaPdf()
-                : FotoParaPdf(
-                    bytes: await _porEntrada[i]!.archivo.readAsBytes(),
-                    comentario: _porEntrada[i]!.comentario),
-          for (final s in _extras)
-            FotoParaPdf(
-                bytes: await s.archivo.readAsBytes(), comentario: s.comentario),
-        ];
-        final pdf = await ArriendoPdf.armar(
-          esDevolucion: true,
-          instalacion: perfil?.nombreCondominio ?? '',
-          espacio: widget.espacio,
-          arriendo: a,
-          guardia: perfil?.nombreCompleto ?? '',
-          fotosEntrada: fotosEntrada,
-          fotosSalida: fotosSalida,
-          garantiaMonto: _garantia,
-          fotoDinero: _fotoDinero == null ? null : await _fotoDinero!.readAsBytes(),
-          firma: await archivoFirma.readAsBytes(),
-          descuentoMonto: _descuentoInt,
-          descuentoMotivo: _motivo.text,
-          reintegro: reintegro,
-          llavesEn: DateTime.now(),
-        );
-        await Printing.sharePdf(
-            bytes: pdf,
-            filename:
-                'devolucion-${widget.espacio.nombre.toLowerCase().replaceAll(' ', '-')}-'
-                '${a.inicio.toIso8601String().substring(0, 10)}.pdf');
-      } catch (_) {
-        pdfOk = false;
-      }
-
-      mensajero.showSnackBar(SnackBar(
-        content: Text(pdfOk
-            ? 'Arriendo cerrado.'
-                '${_conGarantia ? ' Garantía devuelta: ${pesos(reintegro)}.' : ''}'
-            : 'Arriendo cerrado. No se pudo generar el PDF.'),
-      ));
+      // 4) Confirmación clara: queda guardado en el sistema (sin PDF).
+      if (!mounted) return;
+      await mostrarGuardadoEnSistema(context,
+          titulo: 'Quedó guardado en el sistema',
+          detalle: 'Arriendo de ${widget.espacio.nombre} cerrado.'
+              '${_conGarantia ? ' Garantía devuelta: ${pesos(reintegro)}.' : ''}');
       navegador.pop(true);
     } catch (falla) {
       if (!mounted) return;
@@ -543,12 +505,26 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
             ],
           ],
 
-          // ---- Firma
-          const Rotulo('Firma de recibido'),
-          RecuadroFirma(
-            controlador: _firma,
-            alBorrar: _enviando ? null : () => setState(() => _firma.clear()),
-          ),
+          // ---- Firma del residente (única firma; solo con garantía)
+          if (_conGarantia) ...[
+            const Rotulo('Firma del residente en conformidad'),
+            TarjetaArriendo(
+              hijo: Text(
+                'Recibí conforme el monto devuelto de ${pesos(_aDevolver)} '
+                'por concepto de garantía.',
+                style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: p.texto),
+              ),
+            ),
+            const SizedBox(height: 10),
+            RecuadroFirma(
+              controlador: _firma,
+              alBorrar:
+                  _enviando ? null : () => setState(() => _firma.clear()),
+            ),
+          ],
           const SizedBox(height: 12),
           CasillaLlaves(
             valor: _llaves,

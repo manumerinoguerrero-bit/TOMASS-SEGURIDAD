@@ -6,6 +6,11 @@
 -- entregan las llaves. Al terminar, el guardia lo acompaña a revisar, se
 -- devuelven las llaves y la garantía.
 --
+-- FIRMA: al DEJAR la garantía solo se saca la foto del dinero, SIN firma
+-- (arriendo_entregar_v2 acepta p_firma_ruta null). La ÚNICA firma es la del
+-- residente al FINAL, en conformidad con la devolución (arriendo_devolver_v2
+-- la exige cuando la garantía es mayor que 0; piscina y cowork no la piden).
+--
 -- ADITIVA y COMPATIBLE: columnas nuevas (nulas en arriendos antiguos) y dos
 -- funciones NUEVAS (_v2). arriendo_entregar y arriendo_devolver NO se tocan:
 -- los teléfonos con APK viejo siguen funcionando. arriendos_listar solo agrega
@@ -61,18 +66,18 @@ begin
     if p_garantia_foto_ruta is null or not public.arriendo_ruta_valida(p_id, p_garantia_foto_ruta) then
       raise exception 'Falta la foto de la garantía.';
     end if;
-    if p_firma_ruta is null or not public.arriendo_ruta_valida(p_id, p_firma_ruta) then
-      raise exception 'Falta la firma del residente.';
-    end if;
   else
     -- Piscina y Sala cowork: sin garantía.
     v_monto := 0;
     if p_garantia_foto_ruta is not null then
       raise exception 'Este espacio no lleva garantía.';
     end if;
-    if p_firma_ruta is not null and not public.arriendo_ruta_valida(p_id, p_firma_ruta) then
-      raise exception 'La firma no corresponde a este arriendo.';
-    end if;
+  end if;
+
+  -- Al ENTREGAR no se firma (solo se fotografía el dinero de la garantía): la
+  -- firma es opcional y puede venir null. Si viene, tiene que ser de este arriendo.
+  if p_firma_ruta is not null and not public.arriendo_ruta_valida(p_id, p_firma_ruta) then
+    raise exception 'La firma no corresponde a este arriendo.';
   end if;
 
   update public.arriendos

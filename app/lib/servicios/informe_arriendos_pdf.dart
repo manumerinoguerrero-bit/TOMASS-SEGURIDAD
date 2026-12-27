@@ -5,27 +5,22 @@
 // multiuso, piscina, cowork) de un día, una semana o un mes, con la garantía
 // recibida, los descuentos y lo devuelto, y qué guardia entregó y recibió.
 //
-// Mismo estilo que los otros informes (encabezado grafito con el escudo).
-// Archivo nuevo y aditivo.
+// DISEÑO: el mismo de los demás informes de Tomass Seguridad (el de encomiendas
+// con foto y firma): banda azul con el escudo, título en azul, resumen en
+// tabla, tabla con encabezado azul y filas cebra, y pie con hoja x de y. Las
+// piezas están en estilo_informe_tomass.dart.
+//
+// Con muchos arriendos va solo la TABLA; las fotos, el dinero y la firma de
+// cada arriendo están en su comprobante (comprobante_arriendo_pdf.dart).
 // ============================================================================
 
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import 'estilo_informe_tomass.dart';
 import 'informe_arriendos_datos.dart';
-
-class _Tinta {
-  static const grafito = PdfColor.fromInt(0xFF1C1E24);
-  static const gris = PdfColor.fromInt(0xFF6B6F78);
-  static const grisClaro = PdfColor.fromInt(0xFFE2E4E8);
-  static const fondoFila = PdfColor.fromInt(0xFFF4F5F6);
-  static const naranja = PdfColor.fromInt(0xFFEF6C00);
-  static const rojo = PdfColor.fromInt(0xFFC0392B);
-  static const blanco = PdfColor.fromInt(0xFFFFFFFF);
-}
 
 class InformeArriendosPdf {
   const InformeArriendosPdf._();
@@ -41,271 +36,164 @@ class InformeArriendosPdf {
       title: 'Informe de arriendos - ${periodo.titulo}',
       author: 'Tomass Seguridad Privada',
     );
-    final escudo = await _leerEscudo();
+    final escudo = await EstiloInformeTomass.leerEscudo();
     final variasInstalaciones =
         filas.map((f) => f.instalacionId).toSet().length > 1;
 
-    pw.Widget celda(String t,
+    // La fuente base del PDF no dibuja la raya larga: se usa '-'.
+    String s(String t) => t.replaceAll('—', '-');
+    pw.Widget c(String t,
             {bool negrita = false,
             pw.TextAlign alinear = pw.TextAlign.left,
-            PdfColor color = _Tinta.grafito}) =>
-        pw.Text(t,
-            textAlign: alinear,
-            style: pw.TextStyle(
-                fontSize: 8,
-                color: color,
-                fontWeight: negrita ? pw.FontWeight.bold : pw.FontWeight.normal));
+            PdfColor color = TintaTomass.texto}) =>
+        EstiloInformeTomass.celda(t,
+            negrita: negrita, alinear: alinear, color: color);
 
-    final encabezados = <String>[
-      'Horario',
-      if (variasInstalaciones) 'Instalación',
-      'Espacio',
-      'Residente',
-      'Ocupante',
-      'Llaves entr.',
-      'Llaves dev.',
-      'Entregó',
-      'Recibió',
-      'Garantía',
-      'Descuento',
-      'Devuelto',
-      'Estado',
+    final columnas = <(String, pw.TableColumnWidth, pw.TextAlign)>[
+      ('Horario', const pw.FlexColumnWidth(2.3), pw.TextAlign.left),
+      if (variasInstalaciones)
+        ('Instalación', const pw.FlexColumnWidth(2), pw.TextAlign.left),
+      ('Espacio', const pw.FlexColumnWidth(1.7), pw.TextAlign.left),
+      ('Residente', const pw.FlexColumnWidth(2.6), pw.TextAlign.left),
+      ('Ocupante', const pw.FlexColumnWidth(2.2), pw.TextAlign.left),
+      ('Llaves entr.', const pw.FlexColumnWidth(1.7), pw.TextAlign.left),
+      ('Llaves dev.', const pw.FlexColumnWidth(1.7), pw.TextAlign.left),
+      ('Entregó', const pw.FlexColumnWidth(2), pw.TextAlign.left),
+      ('Recibió', const pw.FlexColumnWidth(2), pw.TextAlign.left),
+      ('Garantía', const pw.FlexColumnWidth(1.5), pw.TextAlign.right),
+      ('Descuento', const pw.FlexColumnWidth(1.7), pw.TextAlign.right),
+      ('Devuelto', const pw.FlexColumnWidth(1.7), pw.TextAlign.right),
+      ('Estado', const pw.FlexColumnWidth(2.0), pw.TextAlign.left),
     ];
 
-    final anchos = <int, pw.TableColumnWidth>{};
-    var c = 0;
-    anchos[c++] = const pw.FlexColumnWidth(2.6);
-    if (variasInstalaciones) anchos[c++] = const pw.FlexColumnWidth(2);
-    anchos[c++] = const pw.FlexColumnWidth(1.7);
-    anchos[c++] = const pw.FlexColumnWidth(2.6);
-    anchos[c++] = const pw.FlexColumnWidth(2.2);
-    anchos[c++] = const pw.FlexColumnWidth(1.9);
-    anchos[c++] = const pw.FlexColumnWidth(1.9);
-    anchos[c++] = const pw.FlexColumnWidth(2);
-    anchos[c++] = const pw.FlexColumnWidth(2);
-    anchos[c++] = const pw.FlexColumnWidth(1.3);
-    anchos[c++] = const pw.FlexColumnWidth(1.7);
-    anchos[c++] = const pw.FlexColumnWidth(1.3);
-    anchos[c++] = const pw.FlexColumnWidth(1.5);
-
-    final filasTabla = <pw.TableRow>[
-      pw.TableRow(
-        decoration: const pw.BoxDecoration(color: _Tinta.grafito),
-        children: [
-          for (var i = 0; i < encabezados.length; i++)
-            pw.Padding(
-              padding: const pw.EdgeInsets.all(5),
-              child: celda(encabezados[i],
-                  negrita: true,
-                  color: _Tinta.blanco,
-                  alinear: _esMonto(encabezados[i])
-                      ? pw.TextAlign.right
-                      : pw.TextAlign.left),
-            ),
+    final filasTabla = <List<pw.Widget>>[
+      for (final f in filas)
+        [
+          c(FormatoInformeArriendos.horario(f.inicio, f.termino)),
+          if (variasInstalaciones) c(f.instalacionNombre),
+          c(f.espacioNombre),
+          c(FormatoInformeArriendos.residenteYDepto(f)),
+          c(s(FormatoInformeArriendos.ocupanteOGuion(f))),
+          c(s(FormatoInformeArriendos.fechaHoraOGuion(f.llavesEntregadas))),
+          c(s(FormatoInformeArriendos.fechaHoraOGuion(f.llavesDevueltas))),
+          c(f.entregoGuardia ?? '-'),
+          c(f.recibioGuardia ?? '-'),
+          c(FormatoInformeArriendos.pesos(f.garantia, guionSiCero: true),
+              alinear: pw.TextAlign.right),
+          pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.end,
+            children: [
+              c(FormatoInformeArriendos.pesos(f.descuento, guionSiCero: true),
+                  alinear: pw.TextAlign.right,
+                  color: f.descuento > 0 ? TintaTomass.rojo : TintaTomass.texto),
+              if ((f.descuentoMotivo ?? '').trim().isNotEmpty)
+                pw.Text(f.descuentoMotivo!.trim(),
+                    textAlign: pw.TextAlign.right,
+                    style: const pw.TextStyle(
+                        fontSize: 6.5, color: TintaTomass.gris)),
+            ],
+          ),
+          c(FormatoInformeArriendos.pesos(f.devolucion, guionSiCero: true),
+              alinear: pw.TextAlign.right),
+          c(f.estadoTexto,
+              negrita: true,
+              color: f.cancelado ? TintaTomass.gris : TintaTomass.texto),
         ],
-      ),
-      for (var i = 0; i < filas.length; i++)
-        pw.TableRow(
-          decoration: pw.BoxDecoration(
-              color: i.isOdd ? _Tinta.fondoFila : _Tinta.blanco),
-          children: [
-            _pad(celda(FormatoInformeArriendos.horario(
-                filas[i].inicio, filas[i].termino))),
-            if (variasInstalaciones) _pad(celda(filas[i].instalacionNombre)),
-            _pad(celda(filas[i].espacioNombre)),
-            _pad(celda(FormatoInformeArriendos.residenteYDepto(filas[i]))),
-            // La fuente base del PDF no dibuja la raya larga: se usa '-'.
-            _pad(celda(FormatoInformeArriendos.ocupanteOGuion(filas[i])
-                .replaceAll('—', '-'))),
-            _pad(celda(FormatoInformeArriendos.fechaHoraOGuion(
-                    filas[i].llavesEntregadas)
-                .replaceAll('—', '-'))),
-            _pad(celda(FormatoInformeArriendos.fechaHoraOGuion(
-                    filas[i].llavesDevueltas)
-                .replaceAll('—', '-'))),
-            _pad(celda(filas[i].entregoGuardia ?? '-')),
-            _pad(celda(filas[i].recibioGuardia ?? '-')),
-            _pad(celda(
-                FormatoInformeArriendos.pesos(filas[i].garantia,
-                    guionSiCero: true),
-                alinear: pw.TextAlign.right)),
-            _pad(pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.end,
-              children: [
-                celda(
-                    FormatoInformeArriendos.pesos(filas[i].descuento,
-                        guionSiCero: true),
-                    alinear: pw.TextAlign.right,
-                    color: filas[i].descuento > 0 ? _Tinta.rojo : _Tinta.grafito),
-                if ((filas[i].descuentoMotivo ?? '').trim().isNotEmpty)
-                  pw.Text(filas[i].descuentoMotivo!.trim(),
-                      textAlign: pw.TextAlign.right,
-                      style: const pw.TextStyle(
-                          fontSize: 6.5, color: _Tinta.gris)),
-              ],
-            )),
-            _pad(celda(
-                FormatoInformeArriendos.pesos(filas[i].devolucion,
-                    guionSiCero: true),
-                alinear: pw.TextAlign.right)),
-            _pad(celda(filas[i].estadoTexto,
-                negrita: true,
-                color: filas[i].cancelado ? _Tinta.gris : _Tinta.grafito)),
-          ],
-        ),
     ];
+
+    final contexto = [
+      espacio == null ? instalacion : '$instalacion · $espacio',
+      periodo.rangoExacto,
+    ].join(' · ');
 
     doc.addPage(
       pw.MultiPage(
-        pageFormat: PdfPageFormat.a4.landscape,
-        margin: const pw.EdgeInsets.all(28),
-        header: (ctx) => ctx.pageNumber == 1
-            ? _encabezado(escudo, periodo, instalacion, espacio)
-            : pw.Padding(
-                padding: const pw.EdgeInsets.only(bottom: 8),
-                child: pw.Text(
-                    'Informe de arriendos - ${periodo.titulo} - $instalacion',
-                    style: const pw.TextStyle(fontSize: 9, color: _Tinta.gris)),
-              ),
-        footer: (ctx) => pw.Padding(
-          padding: const pw.EdgeInsets.only(top: 8),
-          child: pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Text(
-                  'Tomass Seguridad Privada · Montos en pesos chilenos · '
-                  'Cancelados no se suman',
-                  style: const pw.TextStyle(fontSize: 7.5, color: _Tinta.gris)),
-              pw.Text('Página ${ctx.pageNumber} de ${ctx.pagesCount}',
-                  style: const pw.TextStyle(fontSize: 7.5, color: _Tinta.gris)),
-            ],
-          ),
-        ),
+        pageTheme: EstiloInformeTomass.paginaTema(PdfPageFormat.a4.landscape),
+        header: (ctx) => pw.Column(children: [
+          EstiloInformeTomass.banda(escudo),
+          pw.SizedBox(height: 14),
+        ]),
+        footer: EstiloInformeTomass.pie,
         build: (ctx) => [
+          EstiloInformeTomass.conMargen(EstiloInformeTomass.titulo(
+              'Informe ${periodo.etiquetaTipo.toLowerCase()} de arriendos',
+              contexto: contexto)),
+          pw.SizedBox(height: 4),
+          EstiloInformeTomass.conMargen(pw.Text(periodo.titulo,
+              style: const pw.TextStyle(
+                  fontSize: 9.5, color: TintaTomass.gris))),
           pw.SizedBox(height: 10),
-          pw.Row(children: [
-            _cuadro('${totales.cantidad}', 'arriendos'
-                '${totales.cancelados > 0 ? '\n(+${totales.cancelados} cancelados)' : ''}'),
-            pw.SizedBox(width: 8),
-            _cuadro(FormatoInformeArriendos.pesos(totales.garantias),
-                'garantías recibidas'),
-            pw.SizedBox(width: 8),
-            _cuadro(FormatoInformeArriendos.pesos(totales.descuentos),
-                'descuentos por daños',
-                tinta: totales.descuentos > 0 ? _Tinta.rojo : _Tinta.grafito),
-            pw.SizedBox(width: 8),
-            _cuadro(FormatoInformeArriendos.pesos(totales.devuelto),
-                'total devuelto a residentes'),
-          ]),
-          pw.SizedBox(height: 12),
+
+          // ---- Resumen
+          EstiloInformeTomass.conMargen(EstiloInformeTomass.tabla(
+            encabezados: const [
+              'Arriendos',
+              'Garantías recibidas',
+              'Descuentos por daños',
+              'Total devuelto a residentes',
+            ],
+            alinear: const [
+              pw.TextAlign.left,
+              pw.TextAlign.right,
+              pw.TextAlign.right,
+              pw.TextAlign.right,
+            ],
+            anchos: const {
+              0: pw.FlexColumnWidth(2),
+              1: pw.FlexColumnWidth(2),
+              2: pw.FlexColumnWidth(2),
+              3: pw.FlexColumnWidth(2.4),
+            },
+            filas: [
+              [
+                c('${totales.cantidad}'
+                    '${totales.cancelados > 0 ? '  (+${totales.cancelados} cancelados, no se suman)' : ''}',
+                    negrita: true),
+                c(FormatoInformeArriendos.pesos(totales.garantias),
+                    negrita: true, alinear: pw.TextAlign.right),
+                c(FormatoInformeArriendos.pesos(totales.descuentos),
+                    negrita: true,
+                    alinear: pw.TextAlign.right,
+                    color: totales.descuentos > 0
+                        ? TintaTomass.rojo
+                        : TintaTomass.texto),
+                c(FormatoInformeArriendos.pesos(totales.devuelto),
+                    negrita: true, alinear: pw.TextAlign.right),
+              ],
+            ],
+          )),
+          pw.SizedBox(height: 8),
+          EstiloInformeTomass.conMargen(EstiloInformeTomass.nota(
+              'Montos en pesos chilenos. Las fotos del dinero y del espacio y la '
+              'firma del residente de cada arriendo están en su comprobante '
+              '(informe de arriendos, tocar el arriendo, "Sacar comprobante").')),
+          pw.SizedBox(height: 16),
+
+          // ---- Detalle
+          EstiloInformeTomass.conMargen(pw.Text('Arriendos del período',
+              style: pw.TextStyle(
+                  fontSize: 12,
+                  fontWeight: pw.FontWeight.bold,
+                  color: TintaTomass.azul))),
+          pw.SizedBox(height: 6),
           if (filas.isEmpty)
-            pw.Container(
-              width: double.infinity,
-              padding: const pw.EdgeInsets.all(18),
-              decoration:
-                  pw.BoxDecoration(border: pw.Border.all(color: _Tinta.grisClaro)),
-              child: pw.Text('No hay arriendos en este período.',
-                  style: const pw.TextStyle(fontSize: 10, color: _Tinta.gris)),
-            )
+            EstiloInformeTomass.conMargen(pw.Text(
+                'No hay arriendos en este período.',
+                style:
+                    const pw.TextStyle(fontSize: 10, color: TintaTomass.gris)))
           else
-            pw.Table(
-              columnWidths: anchos,
-              border: const pw.TableBorder(
-                bottom: pw.BorderSide(color: _Tinta.grisClaro),
-                horizontalInside: pw.BorderSide(color: _Tinta.grisClaro),
-              ),
-              children: filasTabla,
-            ),
+            EstiloInformeTomass.conMargen(EstiloInformeTomass.tabla(
+              encabezados: [for (final k in columnas) k.$1],
+              alinear: [for (final k in columnas) k.$3],
+              anchos: {
+                for (var i = 0; i < columnas.length; i++) i: columnas[i].$2,
+              },
+              filas: filasTabla,
+            )),
         ],
       ),
     );
 
     return doc.save();
-  }
-
-  static bool _esMonto(String t) =>
-      t == 'Garantía' || t == 'Descuento' || t == 'Devuelto';
-
-  static pw.Widget _pad(pw.Widget w) =>
-      pw.Padding(padding: const pw.EdgeInsets.all(5), child: w);
-
-  static pw.Widget _encabezado(Uint8List? escudo, PeriodoInforme periodo,
-      String instalacion, String? espacio) {
-    return pw.Container(
-      padding: const pw.EdgeInsets.all(14),
-      decoration: const pw.BoxDecoration(color: _Tinta.grafito),
-      child: pw.Row(children: [
-        if (escudo != null)
-          pw.Container(
-            width: 38,
-            height: 44,
-            margin: const pw.EdgeInsets.only(right: 14),
-            child: pw.Image(pw.MemoryImage(escudo), fit: pw.BoxFit.contain),
-          ),
-        pw.Expanded(
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Text('TOMASS SEGURIDAD',
-                  style: pw.TextStyle(
-                      fontSize: 15,
-                      fontWeight: pw.FontWeight.bold,
-                      color: _Tinta.blanco,
-                      letterSpacing: 1.2)),
-              pw.SizedBox(height: 2),
-              pw.Text('INFORME ${periodo.etiquetaTipo.toUpperCase()} DE ARRIENDOS',
-                  style: const pw.TextStyle(
-                      fontSize: 8, color: _Tinta.grisClaro, letterSpacing: 1.6)),
-              pw.SizedBox(height: 7),
-              pw.Text(
-                  espacio == null ? instalacion : '$instalacion · $espacio',
-                  style: pw.TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: pw.FontWeight.bold,
-                      color: _Tinta.blanco)),
-              pw.Text(periodo.titulo,
-                  style: pw.TextStyle(
-                      fontSize: 11,
-                      fontWeight: pw.FontWeight.bold,
-                      color: _Tinta.naranja)),
-              pw.Text(periodo.rangoExacto,
-                  style: const pw.TextStyle(
-                      fontSize: 8.5, color: _Tinta.grisClaro)),
-            ],
-          ),
-        ),
-      ]),
-    );
-  }
-
-  static pw.Widget _cuadro(String numero, String etiqueta,
-      {PdfColor tinta = _Tinta.grafito}) {
-    return pw.Expanded(
-      child: pw.Container(
-        padding: const pw.EdgeInsets.symmetric(vertical: 9, horizontal: 8),
-        decoration:
-            pw.BoxDecoration(border: pw.Border.all(color: _Tinta.grisClaro)),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text(numero,
-                style: pw.TextStyle(
-                    fontSize: 18, fontWeight: pw.FontWeight.bold, color: tinta)),
-            pw.Text(etiqueta,
-                style: const pw.TextStyle(
-                    fontSize: 7.5, color: _Tinta.gris, lineSpacing: 1.5)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  static Future<Uint8List?> _leerEscudo() async {
-    try {
-      final datos = await rootBundle.load('assets/imagenes/logo.png');
-      return datos.buffer.asUint8List();
-    } catch (_) {
-      return null;
-    }
   }
 }

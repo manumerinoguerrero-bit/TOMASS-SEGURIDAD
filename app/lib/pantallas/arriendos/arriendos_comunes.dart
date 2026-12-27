@@ -271,10 +271,17 @@ class AvancePasos extends StatelessWidget {
 
 /// Una foto del cajón privado "arriendos" (se pide un enlace temporal).
 class FotoArriendo extends ConsumerWidget {
-  const FotoArriendo({super.key, required this.ruta, this.redondeo = 12});
+  const FotoArriendo(
+      {super.key,
+      required this.ruta,
+      this.redondeo = 12,
+      this.ajuste = BoxFit.cover});
 
   final String? ruta;
   final double redondeo;
+
+  /// cover para fotos; contain para firmas (que no se recorten).
+  final BoxFit ajuste;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -298,7 +305,7 @@ class FotoArriendo extends ConsumerWidget {
                   return marcador(Icons.image_not_supported_outlined);
                 }
                 return Image.network(url,
-                    fit: BoxFit.cover,
+                    fit: ajuste,
                     errorBuilder: (_, __, ___) =>
                         marcador(Icons.image_not_supported_outlined));
               },
@@ -582,4 +589,61 @@ class CasillaLlaves extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Confirmación grande al terminar una entrega o una devolución: el guardia ve
+/// con claridad que quedó guardado en el sistema (no se genera ningún PDF) y
+/// vuelve a la lista al tocar el botón.
+Future<void> mostrarGuardadoEnSistema(
+  BuildContext context, {
+  required String titulo,
+  required String detalle,
+}) {
+  final p = paletaDe(context);
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: p.fondo,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Medidas.redondeo)),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 6),
+          Icon(Icons.check_circle_rounded, size: 76, color: p.verde),
+          const SizedBox(height: 12),
+          Text(titulo,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 21, fontWeight: FontWeight.w900, color: p.texto)),
+          const SizedBox(height: 8),
+          Text(detalle,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 15.5, color: p.textoSuave)),
+        ],
+      ),
+      actionsAlignment: MainAxisAlignment.center,
+      actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      actions: [
+        SizedBox(
+          width: double.infinity,
+          height: 54,
+          child: FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            style: FilledButton.styleFrom(
+              backgroundColor: p.verde,
+              foregroundColor: p.noche ? const Color(0xFF04140B) : Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(Medidas.redondeoChico)),
+              textStyle:
+                  GoogleFonts.inter(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+            child: const Text('Volver a la lista'),
+          ),
+        ),
+      ],
+    ),
+  );
 }

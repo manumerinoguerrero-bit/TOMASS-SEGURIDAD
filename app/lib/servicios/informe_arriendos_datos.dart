@@ -215,6 +215,13 @@ class FilaInformeArriendo {
     this.ocupante,
     this.llavesEntregadas,
     this.llavesDevueltas,
+    this.entregaEn,
+    this.devolucionEn,
+    this.entregaNota,
+    this.garantiaFotoRuta,
+    this.entregaFirmaRuta,
+    this.devolucionFotoRuta,
+    this.devolucionFirmaRuta,
   });
 
   final String id;
@@ -241,6 +248,17 @@ class FilaInformeArriendo {
   final String? ocupante;
   final DateTime? llavesEntregadas;
   final DateTime? llavesDevueltas;
+
+  /// Cuándo se entregó / se recibió el espacio y la observación de la entrega.
+  final DateTime? entregaEn;
+  final DateTime? devolucionEn;
+  final String? entregaNota;
+
+  /// Rutas en el cajón privado `arriendos` (para el comprobante).
+  final String? garantiaFotoRuta;
+  final String? entregaFirmaRuta;
+  final String? devolucionFotoRuta;
+  final String? devolucionFirmaRuta;
 
   bool get cancelado => estado == 'cancelado';
 
@@ -273,6 +291,13 @@ class FilaInformeArriendo {
         ocupante: m['ocupante_nombre'] as String?,
         llavesEntregadas: _aInstante(m['llaves_entregadas_en']),
         llavesDevueltas: _aInstante(m['llaves_devueltas_en']),
+        entregaEn: _aInstante(m['entrega_en']),
+        devolucionEn: _aInstante(m['devolucion_en']),
+        entregaNota: m['entrega_nota'] as String?,
+        garantiaFotoRuta: m['garantia_foto_ruta'] as String?,
+        entregaFirmaRuta: m['entrega_firma_ruta'] as String?,
+        devolucionFotoRuta: m['devolucion_foto_ruta'] as String?,
+        devolucionFirmaRuta: m['devolucion_firma_ruta'] as String?,
       );
 }
 

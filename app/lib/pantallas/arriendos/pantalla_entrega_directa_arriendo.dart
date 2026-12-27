@@ -7,7 +7,7 @@
 // inicio y de término, y elige:
 //
 //   · "Registrar y entregar ahora"  → solo si es hoy y el inicio ya llegó:
-//     crea el registro y sigue con la entrega (fotos, garantía y firma).
+//     crea el registro y sigue con la entrega (fotos, garantía y llaves).
 //   · "Guardar registro para después" → lo deja anotado (estado reservado) y
 //     vuelve a la lista; el día que corresponda se entrega desde ahí.
 //
