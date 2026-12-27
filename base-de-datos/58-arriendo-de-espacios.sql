@@ -29,7 +29,7 @@
 --        arriendo_devolver   · guardia con turno abierto; calcula el reintegro
 --        arriendo_agregar_foto · guardia con turno / administrador
 --        arriendos_listar    · lista para el panel y para el guardia
---   4. Semillas: los 4 espacios en cada instalación que ya existe.
+--   4. Semillas: quincho, piscina y sala multiuso solo en Milagros.
 --
 -- SEGURIDAD
 --
@@ -372,7 +372,9 @@ create policy "arriendos subir archivos" on storage.objects
 
 
 -- ============================================================================
--- 4 · SEMILLAS: los 4 espacios en cada instalación existente
+-- 4 · SEMILLAS: solo Condominio Milagros del Cerro Grande (por ahora):
+--     quincho, piscina y sala multiuso. La sala cowork no se crea.
+--     Para habilitar otra instalación, repetir este bloque con su nombre.
 -- ============================================================================
 insert into public.espacios_comunes
   (instalacion_id, nombre, tipo, requiere_garantia, monto_garantia, hora_desde, hora_hasta)
@@ -381,9 +383,9 @@ select c.id, e.nombre, e.tipo, e.requiere_garantia, e.monto_garantia, e.hora_des
  cross join (values
    ('Quincho',        'quincho',       true,  50000, '10:00'::time, '23:00'::time),
    ('Piscina',        'piscina',       false, null,  '10:00'::time, '20:00'::time),
-   ('Sala multiuso',  'sala_multiuso', true,  30000, '09:00'::time, '23:00'::time),
-   ('Sala cowork',    'sala_cowork',   false, null,  '08:00'::time, '22:00'::time)
+   ('Sala multiuso',  'sala_multiuso', true,  30000, '09:00'::time, '23:00'::time)
  ) as e(nombre, tipo, requiere_garantia, monto_garantia, hora_desde, hora_hasta)
+ where c.id = 'c5762f33-da90-45d8-9a0c-b42549b11536'  -- Condominio Milagros del Cerro Grande La Serena
 on conflict (instalacion_id, nombre) do nothing;
 
 
