@@ -3,10 +3,16 @@
 -- ============================================================================
 -- EL PEDIDO (Manuel, 27/12/2026)
 --
---   La administración de Milagros lleva sus reservas y pagos por su cuenta.
---   Tomass solo registra entrega, garantía y devolución. Por eso el guardia
---   debe poder registrar una entrega DIRECTO desde el teléfono, sin reserva
---   previa: espacio, residente, depto y hora de término (el inicio es ahora).
+--   La administración de Milagros lleva sus reservas y pagos por su cuenta y
+--   avisa a la garita POR CORREO, muchas veces antes de la fecha. Tomass solo
+--   registra (entrega, garantía y devolución). Por eso el guardia debe poder
+--   registrar DIRECTO desde el teléfono, sin pasar por el panel: espacio,
+--   residente, depto, FECHA y hora de inicio y de término.
+--     · Si es para ahora: lo registra y sigue con la entrega.
+--     · Si es para otro día: queda anotado (estado 'reservado') y el día que
+--       corresponde el guardia hace la entrega. Un registro anticipado NUNCA
+--       se anula solo; solo lo anula quien lo creó (arriendo_anular_directo)
+--       o la administración.
 --
 -- QUÉ AGREGA (solo dos funciones nuevas; no toca tablas ni funciones anteriores)
 --
@@ -14,7 +20,8 @@
 --     · Solo guardia con turno abierto en la instalación del espacio
 --       (arriendo_es_guardia_en_turno). El administrador NO la usa: él reserva
 --       con arriendo_crear.
---     · Espacio activo, residente obligatorio, término > inicio.
+--     · Espacio activo, residente obligatorio, término > inicio y que el
+--       horario no haya terminado ya (se acepta cualquier fecha futura).
 --     · MISMO bloqueo de doble reserva (el EXCLUDE arriendos_sin_doble_reserva)
 --       y MISMO mensaje: "Ese horario ya está reservado para %."
 --     · Crea el arriendo en estado 'reservado' con creado_por = auth.uid() y
@@ -71,6 +78,9 @@ begin
   end if;
   if p_inicio is null or p_termino is null or p_termino <= p_inicio then
     raise exception 'El horario de la reserva no es válido.';
+  end if;
+  if p_termino <= now() then
+    raise exception 'El horario ya terminó. Revise la fecha y las horas.';
   end if;
 
   begin

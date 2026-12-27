@@ -52,7 +52,7 @@ class ServicioArriendos {
   // --------------------------------------------------------------------------
   // Lista de espacios con su estado de hoy
   // --------------------------------------------------------------------------
-  Future<List<EspacioConEstado>> espaciosConEstado() async {
+  Future<List<EspacioConEstado>> espaciosConEstado({int diasAdelante = 14}) async {
     try {
       final condominioId = await _condominioActivo();
       if (condominioId == null) return const [];
@@ -68,20 +68,25 @@ class ServicioArriendos {
           .map((f) => EspacioComun.desdeMapa(Map<String, dynamic>.from(f)))
           .toList();
 
+      // Entregados (sin importar la fecha: siguen ocupando el espacio) y los
+      // registros sin entregar de hoy hasta dentro de [diasAdelante] días.
+      final ahora = DateTime.now();
+      final inicioDeHoy = DateTime(ahora.year, ahora.month, ahora.day);
+      final finDeHoy = DateTime(ahora.year, ahora.month, ahora.day + 1);
+      final limite = DateTime(ahora.year, ahora.month, ahora.day + diasAdelante + 1);
       final filasArriendos = await _supabase
           .from('arriendos')
           .select()
           .eq('instalacion_id', condominioId)
-          .inFilter('estado', ['reservado', 'entregado'])
+          .or('estado.eq.entregado,and(estado.eq.reservado,'
+              'termino.gte.${inicioDeHoy.toUtc().toIso8601String()},'
+              'inicio.lt.${limite.toUtc().toIso8601String()})')
           .order('inicio')
           .limit(300)
           .timeout(Entorno.esperaMaxima);
       final arriendos = (filasArriendos as List)
           .map((f) => Arriendo.desdeMapa(Map<String, dynamic>.from(f)))
           .toList();
-
-      final ahora = DateTime.now();
-      final finDeHoy = DateTime(ahora.year, ahora.month, ahora.day + 1);
 
       return [
         for (final e in espacios)
@@ -94,6 +99,10 @@ class ServicioArriendos {
                 a.estado == EstadoArriendo.reservado &&
                 a.inicio.isBefore(finDeHoy) &&
                 a.termino.isAfter(ahora.subtract(const Duration(hours: 12))))),
+            proximos: arriendos
+                .where((a) =>
+                    a.espacioId == e.id && a.estado == EstadoArriendo.reservado)
+                .toList(),
           ),
       ];
     } catch (falla) {
@@ -222,9 +231,10 @@ class ServicioArriendos {
   // --------------------------------------------------------------------------
   // Entrega directa (migración 62): sin reserva previa de la administración
   // --------------------------------------------------------------------------
-  /// Registra un arriendo desde el teléfono del guardia (inicio = ahora) y
-  /// devuelve el arriendo recién creado, en estado "reservado", para seguir
-  /// con la entrega de siempre.
+  /// Registra un arriendo desde el teléfono del guardia (hoy o con fecha
+  /// futura, avisado por la administración) y devuelve el arriendo recién
+  /// creado, en estado "reservado". Si es para entregar ahora, la app sigue con
+  /// la entrega de siempre; si es anticipado, queda guardado hasta su día.
   Future<Arriendo> registrarDirecto({
     required String espacioId,
     required String residente,

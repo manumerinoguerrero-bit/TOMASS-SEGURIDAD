@@ -122,6 +122,7 @@ class Arriendo {
     this.devolucionFotoRuta,
     this.devolucionFirmaRuta,
     this.nota,
+    this.creadoPor,
   });
 
   final String id;
@@ -141,6 +142,9 @@ class Arriendo {
   final String? devolucionFotoRuta;
   final String? devolucionFirmaRuta;
   final String? nota;
+
+  /// Usuario que creó el registro (para saber si el guardia puede anularlo).
+  final String? creadoPor;
 
   /// "Ana Rojas · Depto 304"
   String get residenteYDepto => (depto == null || depto!.trim().isEmpty)
@@ -165,6 +169,7 @@ class Arriendo {
         devolucionFotoRuta: m['devolucion_foto_ruta'] as String?,
         devolucionFirmaRuta: m['devolucion_firma_ruta'] as String?,
         nota: m['entrega_nota'] as String?,
+        creadoPor: m['creado_por'] as String?,
       );
 }
 
@@ -199,6 +204,7 @@ class EspacioConEstado {
     required this.espacio,
     this.enUso,
     this.reservaDeHoy,
+    this.proximos = const [],
   });
 
   final EspacioComun espacio;
@@ -208,6 +214,9 @@ class EspacioConEstado {
 
   /// La próxima reserva de hoy que aún no se entrega.
   final Arriendo? reservaDeHoy;
+
+  /// Registros todavía sin entregar, de hoy en adelante (ordenados por inicio).
+  final List<Arriendo> proximos;
 
   bool get ocupado => enUso != null;
 }
