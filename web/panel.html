@@ -245,6 +245,23 @@
     <!-- ARRIENDOS (quincho, sala multiuso, piscina, cowork) — lógica en js/arriendos.js -->
     <section class="vista oculta" data-vista="arriendos">
       <div id="arrAviso" class="arr-aviso oculto" role="status"></div>
+      <div class="arr-periodo" id="arrPeriodo" role="group" aria-label="Período del informe">
+        <div class="arr-periodo-modos">
+          <button type="button" class="arr-periodo-btn" data-modo="dia" aria-pressed="false">Día</button>
+          <button type="button" class="arr-periodo-btn" data-modo="semana" aria-pressed="false">Semana</button>
+          <button type="button" class="arr-periodo-btn" data-modo="mes" aria-pressed="false">Mes</button>
+        </div>
+        <div class="arr-periodo-nav">
+          <button type="button" class="btn-descargar" id="arrPrev" title="Período anterior" aria-label="Período anterior">◀ Anterior</button>
+          <button type="button" class="btn-descargar" id="arrHoy" title="Ir a hoy">Hoy</button>
+          <button type="button" class="btn-descargar" id="arrNext" title="Período siguiente" aria-label="Período siguiente">Siguiente ▶</button>
+        </div>
+        <label class="arr-periodo-ref">
+          Fecha de referencia
+          <input type="date" id="arrRef">
+        </label>
+        <div class="arr-periodo-rotulo" id="arrPeriodoRotulo" aria-live="polite"></div>
+      </div>
       <div class="toolbar">
         <label>
           Instalación

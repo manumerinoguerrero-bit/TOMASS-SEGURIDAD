@@ -32,6 +32,9 @@ const Arriendos = (() => {
     seleccion: null,
     cache: {},       // id arriendo -> { fotos }
     cargando: false,
+    repetir: false,
+    modo: 'mes',          // dia | semana | mes | rango (fechas manuales)
+    ref: null,            // fecha de referencia (YYYY-MM-DD, hora de Chile)
   };
 
   const $ = (id) => document.getElementById(id);
@@ -40,22 +43,88 @@ const Arriendos = (() => {
 
   const plata = (n) => (n == null || isNaN(n) ? '—' :
     '$' + Math.round(Number(n)).toLocaleString('es-CL'));
+  // Todas las horas se muestran y se calculan en America/Santiago, sin importar
+  // la zona del computador que abre el panel.
+  const TZ = 'America/Santiago';
+  const fmtSantiago = new Intl.DateTimeFormat('en-CA', {
+    timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit',
+    day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  });
+  const partes = (d) => {
+    const o = {};
+    fmtSantiago.formatToParts(d).forEach((p) => { o[p.type] = p.value; });
+    return o;
+  };
+  const ymdSantiago = (d) => { const p = partes(d); return `${p.year}-${p.month}-${p.day}`; };
   const fechaCorta = (iso) => {
     if (!iso) return '—';
-    const d = new Date(iso);
-    return `${dos(d.getDate())}-${dos(d.getMonth() + 1)} ${dos(d.getHours())}:${dos(d.getMinutes())}`;
+    const p = partes(new Date(iso));
+    return `${p.day}-${p.month} ${p.hour}:${p.minute}`;
   };
   const fechaLarga = (iso) => {
     if (!iso) return '—';
-    const d = new Date(iso);
-    return `${dos(d.getDate())}-${dos(d.getMonth() + 1)}-${d.getFullYear()} ${dos(d.getHours())}:${dos(d.getMinutes())}`;
+    const p = partes(new Date(iso));
+    return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute}`;
   };
   const soloHora = (iso) => {
-    const d = new Date(iso);
-    return `${dos(d.getHours())}:${dos(d.getMinutes())}`;
+    const p = partes(new Date(iso));
+    return `${p.hour}:${p.minute}`;
   };
   const ymd = (d) => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
   const aInputLocal = (d) => `${ymd(d)}T${dos(d.getHours())}:${dos(d.getMinutes())}`;
+
+  // ---- Período (día / semana / mes), siempre en hora de Chile ---------------
+  const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const MESES_LARGO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
+    'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const DIAS_LARGO = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  const partesYmd = (t) => t.split('-').map(Number);
+  const utcDe = (t) => { const [y, m, d] = partesYmd(t); return new Date(Date.UTC(y, m - 1, d)); };
+  const ymdUtc = (d) => `${d.getUTCFullYear()}-${dos(d.getUTCMonth() + 1)}-${dos(d.getUTCDate())}`;
+  const sumarDias = (t, n) => { const d = utcDe(t); d.setUTCDate(d.getUTCDate() + n); return ymdUtc(d); };
+  const hoySantiago = () => ymdSantiago(new Date());
+
+  // Primer instante en que en Santiago ya es la fecha t (00:00; si ese día se
+  // adelanta el reloj por horario de verano, es la 01:00). Búsqueda binaria.
+  function inicioDiaSantiago(t) {
+    const base = utcDe(t).getTime();
+    let lo = base + 1 * 3600e3, hi = base + 6 * 3600e3;   // Santiago = UTC-3/-4
+    while (hi - lo > 1000) {
+      const mid = Math.floor((lo + hi) / 2000) * 1000;
+      if (ymdSantiago(new Date(mid)) >= t) hi = mid; else lo = mid;
+    }
+    return new Date(hi);
+  }
+
+  // [desde, hasta] como fechas YYYY-MM-DD (inclusivas) para el modo y la referencia.
+  function rangoDe(modo, ref) {
+    if (modo === 'dia') return { desde: ref, hasta: ref };
+    if (modo === 'semana') {
+      const dow = utcDe(ref).getUTCDay();                  // 0 = domingo
+      const lunes = sumarDias(ref, -((dow + 6) % 7));
+      return { desde: lunes, hasta: sumarDias(lunes, 6) };
+    }
+    const [y, m] = partesYmd(ref);                          // mes calendario
+    const ultimo = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return { desde: `${y}-${dos(m)}-01`, hasta: `${y}-${dos(m)}-${dos(ultimo)}` };
+  }
+
+  // Texto del período: "domingo 27 dic 2026", "22–28 dic 2026", "diciembre 2026".
+  function rotuloRango(modo, desde, hasta) {
+    const [y1, m1, d1] = partesYmd(desde), [y2, m2, d2] = partesYmd(hasta);
+    if (modo === 'dia') {
+      return `${DIAS_LARGO[utcDe(desde).getUTCDay()]} ${d1} ${MESES[m1 - 1]} ${y1}`;
+    }
+    if (modo === 'semana') {
+      if (y1 === y2 && m1 === m2) return `${d1}–${d2} ${MESES[m2 - 1]} ${y2}`;
+      if (y1 === y2) return `${d1} ${MESES[m1 - 1]} – ${d2} ${MESES[m2 - 1]} ${y2}`;
+      return `${d1} ${MESES[m1 - 1]} ${y1} – ${d2} ${MESES[m2 - 1]} ${y2}`;
+    }
+    if (modo === 'mes') return `${MESES_LARGO[m1 - 1]} ${y1}`;
+    const ff = (t) => `${t.slice(8, 10)}-${t.slice(5, 7)}-${t.slice(0, 4)}`;
+    return desde === hasta ? ff(desde) : `${ff(desde)} al ${ff(hasta)}`;
+  }
+  const NOMBRE_MODO = { dia: 'día', semana: 'semana', mes: 'mes', rango: 'rango de fechas' };
 
   // ---- Estado visible --------------------------------------------------
   // "Con descuento" = ya devuelto pero se descontó algo de la garantía.
@@ -109,7 +178,7 @@ const Arriendos = (() => {
   }
 
   async function cargar() {
-    if (S.cargando) return;
+    if (S.cargando) { S.repetir = true; return; }
     S.cargando = true;
     const tbody = $('arrTbody');
     tbody.innerHTML = '<tr><td colspan="7" class="cargando">Cargando…</td></tr>';
@@ -118,8 +187,9 @@ const Arriendos = (() => {
       else llenarSelectorEspacios();
 
       const d = $('arrDesde').value, h = $('arrHasta').value;
-      const desde = d ? new Date(`${d}T00:00:00`).toISOString() : null;
-      const hasta = h ? new Date(`${h}T23:59:59`).toISOString() : null;
+      // Día calendario completo en hora de Chile: de 00:00 a 24:00 (exclusivo).
+      const desde = d ? inicioDiaSantiago(d).toISOString() : null;
+      const hasta = h ? new Date(inicioDiaSantiago(sumarDias(h, 1)).getTime() - 1000).toISOString() : null;
       const { data, error } = await supabaseClient.rpc(RPC_LISTAR, {
         p_instalacion: estado.condominioFiltro || null,
         p_desde: desde,
@@ -138,6 +208,7 @@ const Arriendos = (() => {
       dibujarResumen();
     } finally {
       S.cargando = false;
+      if (S.repetir) { S.repetir = false; cargar(); }
     }
   }
 
@@ -274,6 +345,8 @@ const Arriendos = (() => {
       ${comprobante(f.devolucion_foto_ruta, BUCKET_FOTOS, 'Devolución (foto)')}
       ${comprobante(f.devolucion_firma_ruta, BUCKET_FIRMAS, 'Firma al devolver')}
     </div>`;
+    html += `<div class="arr-fila-monto"><span>Entregó</span><strong>${esc(f.entrega_guardia || '—')}</strong></div>
+      <div class="arr-fila-monto"><span>Recibió</span><strong>${esc(f.devolucion_guardia || '—')}</strong></div>`;
     html += `<div class="arr-fila-monto"><span>Garantía recibida</span><strong>${Number(f.garantia_monto) > 0 ? plata(f.garantia_monto) : 'Sin garantía'}</strong></div>`;
     if (Number(f.descuento_monto) > 0) {
       html += `<div class="arr-descuento">Descuento ${plata(f.descuento_monto)}${f.descuento_motivo ? ' · ' + esc(f.descuento_motivo) : ''}</div>`;
@@ -429,16 +502,41 @@ const Arriendos = (() => {
     const filas = filasFiltradas();
     const nombreInst = estado.condominioFiltro
       ? nombreInstalacion(estado.condominioFiltro) : 'Todas mis instalaciones';
-    return { filas, nombreInst, desde: $('arrDesde').value, hasta: $('arrHasta').value };
+    const desde = $('arrDesde').value, hasta = $('arrHasta').value;
+    const modo = S.modo;
+    // Totales: no cuentan las reservas canceladas.
+    const vivas = filas.filter((f) => f.estado !== 'cancelado');
+    const suma = (lista, k) => lista.reduce((a, f) => a + (Number(f[k]) || 0), 0);
+    const recibidas = vivas.filter((f) => f.estado === 'entregado' || f.estado === 'devuelto');
+    const tot = {
+      cantidad: vivas.length,
+      garantias: suma(recibidas, 'garantia_monto'),
+      descuentos: suma(vivas, 'descuento_monto'),
+      devuelto: suma(vivas, 'devolucion_monto'),
+      canceladas: filas.length - vivas.length,
+    };
+    const periodo = rotuloRango(modo, desde, hasta);
+    const rotuloPeriodo = modo === 'rango' ? periodo : `${NOMBRE_MODO[modo]} ${periodo}`;
+    const archivo = `arriendos-${nombreArchivoSeguro(nombreInst)}-${modo}-${desde}` +
+      (hasta !== desde ? `-al-${hasta}` : '');
+    return { filas, nombreInst, desde, hasta, modo, tot, rotuloPeriodo, archivo,
+      titulo: `Informe de arriendos · ${rotuloPeriodo} · ${nombreInst}` };
   }
-  const f2 = (s) => (s ? `${s.slice(8, 10)}-${s.slice(5, 7)}-${s.slice(0, 4)}` : '…');
+  // La garantía solo se "recibió" cuando el guardia entregó el espacio.
+  const garantiaRecibida = (f) =>
+    (f.estado === 'entregado' || f.estado === 'devuelto') ? (Number(f.garantia_monto) || 0) : 0;
+  // El término se muestra solo con la hora si es el mismo día del inicio.
+  const terminoTxt = (f) => (partes(new Date(f.inicio)).day === partes(new Date(f.termino)).day &&
+    ymdSantiago(new Date(f.inicio)) === ymdSantiago(new Date(f.termino)))
+    ? soloHora(f.termino) : fechaLarga(f.termino);
   const fila = (f) => ({
     espacio: nombreEspacio(f), residente: f.residente_nombre || '', depto: f.depto || '',
-    inicio: fechaLarga(f.inicio), termino: fechaLarga(f.termino),
-    garantia: Number(f.garantia_monto) > 0 ? plata(f.garantia_monto) : 'Sin garantía',
-    descuento: Number(f.descuento_monto) > 0 ? plata(f.descuento_monto) : '',
+    inicio: fechaLarga(f.inicio), termino: terminoTxt(f),
+    entrego: f.entrega_guardia || '—', recibio: f.devolucion_guardia || '—',
+    garantia: garantiaRecibida(f) > 0 ? plata(garantiaRecibida(f)) : (Number(f.garantia_monto) > 0 ? 'Pendiente' : 'Sin garantía'),
+    descuento: Number(f.descuento_monto) > 0 ? plata(f.descuento_monto) : '—',
     motivo: f.descuento_motivo || '',
-    devuelto: f.devolucion_monto != null ? plata(f.devolucion_monto) : '',
+    devuelto: f.devolucion_monto != null ? plata(f.devolucion_monto) : '—',
     estado: ROTULOS[estadoVisible(f)] || f.estado,
   });
 
@@ -450,26 +548,44 @@ const Arriendos = (() => {
       await asegurarEscudo();
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-      dibujarCabeceraPdf(doc, 'Arriendo de espacios comunes',
-        `${d.nombreInst} · Del ${f2(d.desde)} al ${f2(d.hasta)}`);
-      const vivas = d.filas.filter((f) => f.estado !== 'cancelado');
-      const ret = vivas.filter((f) => f.estado === 'entregado');
-      const sumaRet = ret.reduce((a, f) => a + Number(f.garantia_monto || 0), 0);
-      const sumaDesc = vivas.reduce((a, f) => a + Number(f.descuento_monto || 0), 0);
+      dibujarCabeceraPdf(doc, d.titulo, 'Hora de Chile (America/Santiago)');
       doc.setFontSize(9); doc.setTextColor(60, 60, 70);
-      doc.text(`Arriendos: ${vivas.length}   ·   Garantías retenidas: ${plata(sumaRet)} (${ret.length})   ·   ` +
-        `Descuentos aplicados: ${plata(sumaDesc)}`, 14, 44);
+      doc.text(`Arriendos: ${d.tot.cantidad}   ·   Garantías recibidas: ${plata(d.tot.garantias)}   ·   ` +
+        `Descuentos aplicados: ${plata(d.tot.descuentos)}   ·   Total devuelto: ${plata(d.tot.devuelto)}` +
+        (d.tot.canceladas ? `   ·   (${d.tot.canceladas} cancelada${d.tot.canceladas === 1 ? '' : 's'}, no incluida${d.tot.canceladas === 1 ? '' : 's'} en los totales)` : ''), 14, 44);
+      const der = { halign: 'right' };
       doc.autoTable({
         startY: 48,
-        head: [['Espacio', 'Residente', 'Depto', 'Inicio', 'Término', 'Garantía', 'Descuento', 'Motivo', 'Devuelto', 'Estado']],
-        body: d.filas.map((f) => { const r = fila(f); return [r.espacio, r.residente, r.depto, r.inicio, r.termino, r.garantia, r.descuento, r.motivo, r.devuelto, r.estado]; }),
-        styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.8, overflow: 'linebreak' },
+        head: [['Espacio', 'Residente', 'Depto', 'Inicio', 'Término', 'Entregó', 'Recibió',
+          'Garantía recibida', 'Descuento', 'Motivo', 'Devuelto', 'Estado']],
+        body: d.filas.map((f) => {
+          const r = fila(f);
+          return [r.espacio, r.residente, r.depto, r.inicio, r.termino, r.entrego, r.recibio,
+            r.garantia, r.descuento, r.motivo, r.devuelto, r.estado];
+        }),
+        foot: [[
+          { content: `TOTALES · ${d.tot.cantidad} arriendo${d.tot.cantidad === 1 ? '' : 's'}`, colSpan: 7 },
+          { content: plata(d.tot.garantias), styles: der },
+          { content: plata(d.tot.descuentos), styles: der },
+          '',
+          { content: plata(d.tot.devuelto), styles: der },
+          '',
+        ]],
+        showFoot: 'lastPage',
+        styles: { font: 'helvetica', fontSize: 7, cellPadding: 1.5, overflow: 'linebreak' },
         headStyles: { fillColor: COLOR_GRAFITO_RGB, textColor: 255, fontStyle: 'bold' },
+        footStyles: { fillColor: [229, 231, 235], textColor: [26, 26, 46], fontStyle: 'bold' },
         alternateRowStyles: { fillColor: [248, 250, 252] },
+        columnStyles: {
+          0: { cellWidth: 22 }, 1: { cellWidth: 30 }, 2: { cellWidth: 11 },
+          3: { cellWidth: 23 }, 4: { cellWidth: 20 }, 5: { cellWidth: 26 }, 6: { cellWidth: 26 },
+          7: { cellWidth: 20, halign: 'right' }, 8: { cellWidth: 18, halign: 'right' },
+          9: { cellWidth: 24 }, 10: { cellWidth: 18, halign: 'right' }, 11: { cellWidth: 'auto' },
+        },
         margin: { left: 14, right: 14 },
       });
       dibujarPiePdf(doc);
-      doc.save(`arriendos-${nombreArchivoSeguro(d.nombreInst)}-${d.desde}-al-${d.hasta}.pdf`);
+      doc.save(`${d.archivo}.pdf`);
     } catch (e) {
       console.error(e); aviso('No se pudo generar el PDF: ' + (e.message || e), 'err');
     } finally { boton.disabled = false; boton.textContent = t0; }
@@ -483,31 +599,93 @@ const Arriendos = (() => {
       await cargarLibreriaExcel();
       const XLSX = window.XLSX;
       const libro = XLSX.utils.book_new();
-      const hoja = XLSX.utils.json_to_sheet(d.filas.map((f) => {
-        const r = fila(f);
-        return {
-          'Espacio': r.espacio, 'Residente': r.residente, 'Depto': r.depto,
-          'Inicio': r.inicio, 'Término': r.termino,
-          'Garantía recibida ($)': Number(f.garantia_monto) || 0,
-          'Descuento ($)': Number(f.descuento_monto) || 0, 'Motivo del descuento': r.motivo,
-          'Garantía devuelta ($)': f.devolucion_monto != null ? Number(f.devolucion_monto) : '',
-          'Estado': r.estado,
-        };
-      }));
-      hoja['!cols'] = [18, 26, 8, 17, 17, 18, 14, 30, 18, 14].map((w) => ({ wch: w }));
-      hoja['!autofilter'] = { ref: hoja['!ref'] };
+      const cab = ['Espacio', 'Residente', 'Depto', 'Inicio', 'Término', 'Entregó (guardia)',
+        'Recibió (guardia)', 'Garantía recibida ($)', 'Descuento ($)', 'Motivo del descuento',
+        'Garantía devuelta ($)', 'Estado'];
+      const FILA_CAB = 4;                                   // fila 5 de la hoja
+      const aoa = [
+        [d.titulo], [`Período: ${d.rotuloPeriodo} · Generado el ${new Date().toLocaleString('es-CL', { timeZone: TZ })}`],
+        [], cab,
+        ...d.filas.map((f) => {
+          const r = fila(f);
+          return [r.espacio, r.residente, r.depto, r.inicio, r.termino, r.entrego, r.recibio,
+            garantiaRecibida(f), Number(f.descuento_monto) || 0, r.motivo,
+            f.devolucion_monto != null ? Number(f.devolucion_monto) : '', r.estado];
+        }),
+      ];
+      const ultima = aoa.length;                            // última fila de datos (1-based)
+      aoa.push([`TOTALES · ${d.tot.cantidad} arriendo${d.tot.cantidad === 1 ? '' : 's'}` +
+        (d.tot.canceladas ? ` (sin ${d.tot.canceladas} cancelada${d.tot.canceladas === 1 ? '' : 's'})` : ''),
+        '', '', '', '', '', '', d.tot.garantias, d.tot.descuentos, '', d.tot.devuelto, '']);
+      const hoja = XLSX.utils.aoa_to_sheet(aoa);
+      const filaTot = aoa.length;                           // 1-based
+      ['H', 'I', 'K'].forEach((col) => {
+        for (let r = FILA_CAB + 1; r <= filaTot; r++) {
+          const c = hoja[`${col}${r}`];
+          if (c && typeof c.v === 'number') c.z = '#,##0';
+        }
+      });
+      hoja['!cols'] = [18, 26, 8, 17, 17, 24, 24, 18, 14, 30, 18, 14].map((w) => ({ wch: w }));
+      hoja['!autofilter'] = { ref: `A${FILA_CAB}:L${ultima}` };
+      hoja['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 11 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 11 } }];
       XLSX.utils.book_append_sheet(libro, hoja, 'Arriendos');
-      XLSX.writeFile(libro, `arriendos-${nombreArchivoSeguro(d.nombreInst)}-${d.desde}-al-${d.hasta}.xlsx`);
+      XLSX.writeFile(libro, `${d.archivo}.xlsx`);
     } catch (e) {
       console.error(e); aviso('No se pudo generar el Excel: ' + (e.message || e), 'err');
     } finally { boton.disabled = false; boton.textContent = t0; }
   }
 
+  // ---- Selector de período (Día / Semana / Mes) ---------------------------
+  function pintarPeriodo() {
+    document.querySelectorAll('#arrPeriodo [data-modo]').forEach((b) => {
+      const on = b.dataset.modo === S.modo;
+      b.classList.toggle('activo', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const rot = $('arrPeriodoRotulo');
+    if (rot) rot.textContent = rotuloRango(S.modo, $('arrDesde').value, $('arrHasta').value);
+    if ($('arrRef') && S.ref) $('arrRef').value = S.ref;
+  }
+  // Fija Desde/Hasta según modo + referencia y recarga la lista.
+  function aplicarPeriodo(modo, ref, recargar = true) {
+    S.modo = modo; S.ref = ref;
+    const r = rangoDe(modo, ref);
+    $('arrDesde').value = r.desde; $('arrHasta').value = r.hasta;
+    pintarPeriodo();
+    if (recargar) cargar();
+  }
+  function moverPeriodo(dir) {
+    const modo = S.modo === 'rango' ? 'mes' : S.modo;
+    let ref = S.ref || hoySantiago();
+    if (modo === 'dia') ref = sumarDias(ref, dir);
+    else if (modo === 'semana') ref = sumarDias(ref, 7 * dir);
+    else {
+      const [y, m] = partesYmd(ref);
+      const d = new Date(Date.UTC(y, m - 1 + dir, 1));
+      ref = ymdUtc(d);
+    }
+    aplicarPeriodo(modo, ref);
+  }
+
   // ---- Arranque ----------------------------------------------------------
   function iniciar() {
-    const hoy = new Date();
-    $('arrDesde').value = ymd(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
-    $('arrHasta').value = ymd(new Date(hoy.getTime() + 30 * 86400000));
+    // Por defecto: el mes en curso (hora de Chile).
+    aplicarPeriodo('mes', hoySantiago(), false);
+
+    // Período: Día / Semana / Mes + anterior / hoy / siguiente + fecha de referencia.
+    document.querySelectorAll('#arrPeriodo [data-modo]').forEach((b) =>
+      b.addEventListener('click', () => aplicarPeriodo(b.dataset.modo, S.ref || hoySantiago())));
+    $('arrPrev').addEventListener('click', () => moverPeriodo(-1));
+    $('arrNext').addEventListener('click', () => moverPeriodo(1));
+    $('arrHoy').addEventListener('click', () =>
+      aplicarPeriodo(S.modo === 'rango' ? 'dia' : S.modo, hoySantiago()));
+    $('arrRef').addEventListener('change', () => {
+      if ($('arrRef').value) aplicarPeriodo(S.modo === 'rango' ? 'dia' : S.modo, $('arrRef').value);
+    });
+    // Fechas manuales: siguen funcionando; dejan el período en "rango".
+    ['arrDesde', 'arrHasta'].forEach((id) => $(id).addEventListener('change', () => {
+      S.modo = 'rango'; pintarPeriodo();
+    }));
 
     $('btnBuscarArriendos').addEventListener('click', cargar);
     $('arrEstado').addEventListener('change', () => { dibujarTabla(); });

@@ -71,3 +71,13 @@
 .arr-form-botones { display: flex; justify-content: flex-end; gap: 8px; }
 .arr-form-botones .btn-neutro { background: #fff; color: var(--grafito); border: 1px solid #CBD2DC; border-radius: var(--radio); min-height: var(--alto-tactil); padding: 0 16px; font-weight: 600; cursor: pointer; }
 .arr-form-botones .btn-neutro:hover { background: #F3F6FB; }
+
+/* ---- Selector de período (Día / Semana / Mes) ---- */
+.arr-periodo { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 0 0 12px; padding: 10px 14px; background: var(--superficie); border: 1px solid var(--linea); border-radius: 12px; }
+.arr-periodo-modos { display: inline-flex; border: 1px solid var(--linea); border-radius: 10px; overflow: hidden; }
+.arr-periodo-btn { border: 0; background: var(--superficie); color: var(--grafito); font-weight: 700; font-size: 13px; padding: 8px 16px; cursor: pointer; }
+.arr-periodo-btn + .arr-periodo-btn { border-left: 1px solid var(--linea); }
+.arr-periodo-btn.activo { background: var(--grafito); color: #fff; }
+.arr-periodo-nav { display: flex; gap: 6px; }
+.arr-periodo-ref { display: flex; flex-direction: column; gap: 2px; font-size: 12px; font-weight: 700; color: var(--texto-suave); }
+.arr-periodo-rotulo { margin-left: auto; font-size: 15px; font-weight: 800; color: var(--grafito); align-self: center; }
