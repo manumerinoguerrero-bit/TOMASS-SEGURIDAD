@@ -4,10 +4,14 @@
 // Habla con la base de datos para el flujo del guardia:
 //
 //   1. Ver los espacios y qué pasa hoy en cada uno.
-//   2. ENTREGAR el espacio: fotos de entrada, garantía en efectivo (con foto
-//      del dinero) y firma del residente  →  RPC arriendo_entregar.
+//   2. ENTREGAR el espacio: fotos del lugar (opcionales), garantía en efectivo
+//      (solo la foto del dinero, SIN firma) y llaves  →  RPC arriendo_entregar_v2.
 //   3. RECIBIRLO: fotos de salida, descuento por daños, garantía devuelta (con
-//      foto del dinero) y firma de recibido  →  RPC arriendo_devolver.
+//      foto del dinero) y la ÚNICA firma, la del residente en conformidad con
+//      la devolución de su dinero  →  RPC arriendo_devolver_v2.
+//
+// Al guardia no se le entrega ningún PDF: todo queda guardado en el sistema y
+// el administrador saca el comprobante desde su app o la web.
 //
 // El guardia NO crea reservas: las crea la administración en el panel web.
 //
@@ -277,15 +281,20 @@ class ServicioArriendos {
     required String arriendoId,
     required int garantiaMonto,
     required String? garantiaFotoRuta,
-    required String firmaRuta,
     String? nota,
+    String? ocupante,
+    bool llaves = true,
   }) async {
     try {
-      await _supabase.rpc('arriendo_entregar', params: {
+      await _supabase.rpc('arriendo_entregar_v2', params: {
         'p_id': arriendoId,
+        'p_ocupante': (ocupante == null || ocupante.trim().isEmpty)
+            ? null
+            : ocupante.trim(),
+        'p_llaves': llaves,
         'p_garantia_monto': garantiaMonto,
         'p_garantia_foto_ruta': garantiaFotoRuta,
-        'p_firma_ruta': firmaRuta,
+        'p_firma_ruta': null, // al entregar no se firma (solo foto del dinero)
         'p_nota': (nota == null || nota.trim().isEmpty) ? null : nota.trim(),
       }).timeout(Entorno.esperaMaxima);
     } catch (falla) {
@@ -300,9 +309,11 @@ class ServicioArriendos {
     required String? descuentoMotivo,
     required String? devolucionFotoRuta,
     required String? firmaRuta,
+    bool llaves = true,
   }) async {
     try {
-      final r = await _supabase.rpc('arriendo_devolver', params: {
+      final r = await _supabase.rpc('arriendo_devolver_v2', params: {
+        'p_llaves': llaves,
         'p_id': arriendoId,
         'p_descuento_monto': descuentoMonto,
         'p_descuento_motivo':

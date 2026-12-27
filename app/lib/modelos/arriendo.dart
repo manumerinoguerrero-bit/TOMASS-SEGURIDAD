@@ -123,6 +123,9 @@ class Arriendo {
     this.devolucionFirmaRuta,
     this.nota,
     this.creadoPor,
+    this.ocupanteNombre,
+    this.llavesEntregadasEn,
+    this.llavesDevueltasEn,
   });
 
   final String id;
@@ -145,6 +148,12 @@ class Arriendo {
 
   /// Usuario que creó el registro (para saber si el guardia puede anularlo).
   final String? creadoPor;
+
+  /// Persona que ocupa el espacio (puede no ser el residente). Null en
+  /// arriendos anteriores a la migración 64.
+  final String? ocupanteNombre;
+  final DateTime? llavesEntregadasEn;
+  final DateTime? llavesDevueltasEn;
 
   /// "Ana Rojas · Depto 304"
   String get residenteYDepto => (depto == null || depto!.trim().isEmpty)
@@ -170,6 +179,9 @@ class Arriendo {
         devolucionFirmaRuta: m['devolucion_firma_ruta'] as String?,
         nota: m['entrega_nota'] as String?,
         creadoPor: m['creado_por'] as String?,
+        ocupanteNombre: m['ocupante_nombre'] as String?,
+        llavesEntregadasEn: _aFecha(m['llaves_entregadas_en']),
+        llavesDevueltasEn: _aFecha(m['llaves_devueltas_en']),
       );
 }
 
@@ -220,3 +232,6 @@ class EspacioConEstado {
 
   bool get ocupado => enUso != null;
 }
+
+DateTime? _aFecha(dynamic v) =>
+    v == null ? null : DateTime.tryParse(v.toString())?.toLocal();

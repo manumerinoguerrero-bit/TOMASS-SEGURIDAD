@@ -181,7 +181,7 @@ const Arriendos = (() => {
     if (S.cargando) { S.repetir = true; return; }
     S.cargando = true;
     const tbody = $('arrTbody');
-    tbody.innerHTML = '<tr><td colspan="7" class="cargando">Cargando…</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="cargando">Cargando…</td></tr>';
     try {
       if (!S.cargado) { await cargarEspacios(); S.cargado = true; }
       else llenarSelectorEspacios();
@@ -204,7 +204,7 @@ const Arriendos = (() => {
     } catch (e) {
       console.error(e);
       S.filas = [];
-      tbody.innerHTML = `<tr><td colspan="7" class="vacio">No pudimos cargar los arriendos: ${esc(e.message || e)}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="10" class="vacio">No pudimos cargar los arriendos: ${esc(e.message || e)}</td></tr>`;
       dibujarResumen();
     } finally {
       S.cargando = false;
@@ -259,7 +259,7 @@ const Arriendos = (() => {
     const filas = filasFiltradas();
     const tbody = $('arrTbody');
     if (!filas.length) {
-      tbody.innerHTML = '<tr><td colspan="7" class="vacio">No hay arriendos para esos filtros.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="vacio">No hay arriendos para esos filtros.</td></tr>';
       return;
     }
     tbody.innerHTML = filas.map((f) => {
@@ -271,6 +271,9 @@ const Arriendos = (() => {
         <td>${esc(f.depto || '')}</td>
         <td>${fechaCorta(f.inicio)}</td>
         <td>${fechaCorta(f.termino)}</td>
+        <td>${esc(f.ocupante_nombre || '—')}</td>
+        <td>${f.llaves_entregadas_en ? fechaCorta(f.llaves_entregadas_en) : '—'}</td>
+        <td>${f.llaves_devueltas_en ? fechaCorta(f.llaves_devueltas_en) : '—'}</td>
         <td>${garantia}</td>
         <td><span class="arr-chip arr-chip-${ev}">${ROTULOS[ev] || esc(ev)}</span></td>
       </tr>`;
@@ -288,6 +291,22 @@ const Arriendos = (() => {
     return [...grupos.values()];
   }
 
+  // Fotos de revisión (entrada/salida) de un arriendo, con caché por arriendo.
+  async function fotosDe(f) {
+    let fotos = S.cache[f.id]?.fotos;
+    if (!fotos) {
+      const { data, error } = await supabaseClient
+        .from('arriendo_fotos').select('*').eq('arriendo_id', f.id).order('creado_en', { ascending: true });
+      if (error) {
+        // Si el orden por 'creado_en' no existe en la tabla, reintenta sin orden.
+        const r2 = await supabaseClient.from('arriendo_fotos').select('*').eq('arriendo_id', f.id);
+        fotos = r2.data || [];
+      } else fotos = data || [];
+      S.cache[f.id] = { fotos };
+    }
+    return fotos;
+  }
+
   async function dibujarDetalle() {
     const cont = $('arrDetalle');
     const f = S.filas.find((x) => x.id === S.seleccion);
@@ -300,20 +319,13 @@ const Arriendos = (() => {
       <h3 class="arr-det-titulo">${esc(nombreEspacio(f))} · ${esc(f.residente_nombre)}</h3>
       <div class="arr-det-sub">Depto ${esc(f.depto || '—')} · ${fechaLarga(f.inicio)} a ${soloHora(f.termino)}
         <span class="arr-chip arr-chip-${ev}">${ROTULOS[ev] || esc(ev)}</span></div>
+      <div class="arr-det-sub">Ocupante: <strong>${esc(f.ocupante_nombre || '—')}</strong> · Llaves entregadas: ${f.llaves_entregadas_en ? fechaLarga(f.llaves_entregadas_en) : '—'} · Llaves devueltas: ${f.llaves_devueltas_en ? fechaLarga(f.llaves_devueltas_en) : '—'}</div>
+      ${(f.estado === 'entregado' || f.estado === 'devuelto')
+        ? `<button class="btn-descargar arr-comprobante" data-comprobante="${esc(f.id)}">Sacar comprobante (PDF)</button>` : ''}
       <div id="arrDetCuerpo"><div class="cargando">Cargando fotos…</div></div>
       ${f.estado === 'reservado' ? `<button class="btn-descargar btn-pdf arr-cancelar" data-cancelar="${esc(f.id)}">Cancelar reserva</button>` : ''}`;
 
-    let fotos = S.cache[f.id]?.fotos;
-    if (!fotos) {
-      const { data, error } = await supabaseClient
-        .from('arriendo_fotos').select('*').eq('arriendo_id', f.id).order('creado_en', { ascending: true });
-      if (error) {
-        // Si el orden por 'creado_en' no existe en la tabla, reintenta sin orden.
-        const r2 = await supabaseClient.from('arriendo_fotos').select('*').eq('arriendo_id', f.id);
-        fotos = r2.data || [];
-      } else fotos = data || [];
-      S.cache[f.id] = { fotos };
-    }
+    const fotos = await fotosDe(f);
     if (S.seleccion !== f.id) return; // el usuario eligió otra fila mientras cargaba
 
     const grupos = agruparFotos(fotos);
@@ -341,9 +353,9 @@ const Arriendos = (() => {
       : `<span class="arr-comp arr-comp-no">${rotulo}: —</span>`;
     html += `<div class="arr-seccion">Comprobantes y firmas</div><div class="arr-comps">
       ${comprobante(f.garantia_foto_ruta, BUCKET_FOTOS, 'Garantía recibida')}
-      ${comprobante(f.entrega_firma_ruta, BUCKET_FIRMAS, 'Firma al entregar')}
+      ${f.entrega_firma_ruta ? comprobante(f.entrega_firma_ruta, BUCKET_FIRMAS, 'Firma al entregar') : ''}
       ${comprobante(f.devolucion_foto_ruta, BUCKET_FOTOS, 'Devolución (foto)')}
-      ${comprobante(f.devolucion_firma_ruta, BUCKET_FIRMAS, 'Firma al devolver')}
+      ${comprobante(f.devolucion_firma_ruta, BUCKET_FIRMAS, 'Firma de conformidad')}
     </div>`;
     html += `<div class="arr-fila-monto"><span>Entregó</span><strong>${esc(f.entrega_guardia || '—')}</strong></div>
       <div class="arr-fila-monto"><span>Recibió</span><strong>${esc(f.devolucion_guardia || '—')}</strong></div>`;
@@ -532,6 +544,9 @@ const Arriendos = (() => {
   const fila = (f) => ({
     espacio: nombreEspacio(f), residente: f.residente_nombre || '', depto: f.depto || '',
     inicio: fechaLarga(f.inicio), termino: terminoTxt(f),
+    ocupante: f.ocupante_nombre || '—',
+    llavesEnt: f.llaves_entregadas_en ? fechaLarga(f.llaves_entregadas_en) : '—',
+    llavesDev: f.llaves_devueltas_en ? fechaLarga(f.llaves_devueltas_en) : '—',
     entrego: f.entrega_guardia || '—', recibio: f.devolucion_guardia || '—',
     garantia: garantiaRecibida(f) > 0 ? plata(garantiaRecibida(f)) : (Number(f.garantia_monto) > 0 ? 'Pendiente' : 'Sin garantía'),
     descuento: Number(f.descuento_monto) > 0 ? plata(f.descuento_monto) : '—',
@@ -539,6 +554,62 @@ const Arriendos = (() => {
     devuelto: f.devolucion_monto != null ? plata(f.devolucion_monto) : '—',
     estado: ROTULOS[estadoVisible(f)] || f.estado,
   });
+
+  // ---- PDF con el mismo diseño de los demás informes de Tomass ----------------
+  // Reutiliza dibujarEncabezado / dibujarPiePdf / asegurarEscudo y las
+  // tarjetas con foto del informe de encomiendas. Informe y comprobante
+  // comparten encabezado, colores, tipografías y pie.
+  const GRIS_T = [107, 114, 128];
+  const TEXTO_T = [26, 26, 46];
+  const BORDE_T = [229, 231, 235];
+
+  // Baja una imagen del bucket privado (URL firmada) y la achica; null si falla.
+  function imagenDeBucket(bucket, ruta, maxLado, calidad) {
+    if (!ruta) return Promise.resolve(null);
+    return api.urlFoto(bucket, ruta).then(fetchComoDataUrl)
+      .then((u) => achicarImagen(u, maxLado, calidad)).catch(() => null);
+  }
+
+  // Tarjeta: marco + franja grafito con título a la izquierda y chip a la derecha.
+  function tarjetaPdf(doc, x, y, ancho, alto, titulo, chip) {
+    doc.setDrawColor(...BORDE_T);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(x, y, ancho, alto, 2, 2);
+    doc.setFillColor(...COLOR_GRAFITO_RGB);
+    doc.roundedRect(x, y, ancho, 10, 2, 2, 'F');
+    doc.rect(x, y + 5, ancho, 5, 'F');
+    doc.setTextColor(255);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+    doc.text(titulo, x + 4, y + 7);
+    if (chip) {
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+      doc.text(chip, x + ancho - 4, y + 7, { align: 'right' });
+    }
+  }
+
+  // Líneas "Etiqueta: valor" de la tarjeta (etiqueta gris en negrita, valor oscuro).
+  function lineasPdf(doc, x, y, pares, anchoValor = 60) {
+    let yy = y;
+    pares.forEach(([label, valor]) => {
+      doc.setFontSize(9);
+      doc.setTextColor(...GRIS_T); doc.setFont('helvetica', 'bold');
+      doc.text(label, x + 4, yy);
+      doc.setTextColor(...TEXTO_T); doc.setFont('helvetica', 'normal');
+      const ls = doc.splitTextToSize(String(valor || '—'), anchoValor).slice(0, 2);
+      doc.text(ls, x + 44, yy);
+      yy += 5 * ls.length;
+    });
+    return yy;
+  }
+
+  function pieDeImagen(doc, texto, x, y) {
+    doc.setFontSize(7); doc.setTextColor(...GRIS_T); doc.setFont('helvetica', 'normal');
+    doc.text(texto, x, y);
+  }
+
+  function estadoChip(f) {
+    return (ROTULOS[estadoVisible(f)] || f.estado || '').toUpperCase();
+  }
 
   async function exportarPdf(boton) {
     const d = datosExport();
@@ -548,23 +619,62 @@ const Arriendos = (() => {
       await asegurarEscudo();
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-      dibujarCabeceraPdf(doc, d.titulo, 'Hora de Chile (America/Santiago)');
-      doc.setFontSize(9); doc.setTextColor(60, 60, 70);
-      doc.text(`Arriendos: ${d.tot.cantidad}   ·   Garantías recibidas: ${plata(d.tot.garantias)}   ·   ` +
-        `Descuentos aplicados: ${plata(d.tot.descuentos)}   ·   Total devuelto: ${plata(d.tot.devuelto)}` +
-        (d.tot.canceladas ? `   ·   (${d.tot.canceladas} cancelada${d.tot.canceladas === 1 ? '' : 's'}, no incluida${d.tot.canceladas === 1 ? '' : 's'} en los totales)` : ''), 14, 44);
+      const anchoHoja = doc.internal.pageSize.getWidth();
+      const subt = `${d.nombreInst} · ${d.rotuloPeriodo}`;
+      dibujarEncabezado(doc, anchoHoja, 'Informe de arriendos', subt);
+
+      const cabeza = { fillColor: COLOR_GRAFITO_RGB, textColor: 255, fontStyle: 'bold' };
+      const pieTabla = { fillColor: [235, 238, 244], textColor: [26, 26, 46], fontStyle: 'bold' };
+
+      // --- Resumen por espacio (primer bloque, como en los otros informes) ---
+      const porEsp = new Map();
+      d.filas.filter((f) => f.estado !== 'cancelado').forEach((f) => {
+        const k = `${nombreEspacio(f)}${d.nombreInst === 'Todas mis instalaciones' ? ' · ' + nombreInstalacion(f.instalacion_id) : ''}`;
+        const r = porEsp.get(k) || { n: 0, g: 0, d: 0, v: 0 };
+        r.n++; r.g += garantiaRecibida(f); r.d += Number(f.descuento_monto) || 0; r.v += Number(f.devolucion_monto) || 0;
+        porEsp.set(k, r);
+      });
+      const resumen = [...porEsp.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es'));
+      doc.autoTable({
+        startY: 34,
+        head: [['Espacio', 'Arriendos', 'Garantías recibidas', 'Descuentos aplicados', 'Total devuelto']],
+        body: resumen.map(([k, r]) => [k, r.n, plata(r.g), plata(r.d), plata(r.v)]),
+        foot: [['TOTAL', d.tot.cantidad, plata(d.tot.garantias), plata(d.tot.descuentos), plata(d.tot.devuelto)]],
+        showFoot: 'lastPage',
+        styles: { font: 'helvetica', fontSize: 9.5, cellPadding: 2.4 },
+        headStyles: cabeza, footStyles: pieTabla,
+        didParseCell: (data) => { if (data.column.index > 0) data.cell.styles.halign = 'center'; },
+        margin: { left: 14, right: 14 },
+      });
+      let y = doc.lastAutoTable.finalY + 6;
+      if (d.tot.canceladas) {
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...GRIS_T);
+        doc.text(`${d.tot.canceladas} reserva${d.tot.canceladas === 1 ? '' : 's'} cancelada${d.tot.canceladas === 1 ? '' : 's'}: aparece${d.tot.canceladas === 1 ? '' : 'n'} en el detalle, pero no en los totales. Horas de Chile (America/Santiago).`, 14, y);
+        y += 4;
+      } else {
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...GRIS_T);
+        doc.text('Horas de Chile (America/Santiago).', 14, y);
+        y += 4;
+      }
+
+      // --- Detalle ---
+      y += 8;
+      if (y > doc.internal.pageSize.getHeight() - 40) { doc.addPage(); dibujarEncabezado(doc, anchoHoja, 'Informe de arriendos', subt); y = 38; }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(...COLOR_GRAFITO_RGB);
+      doc.text(`Detalle de arriendos (${d.filas.length})`, 14, y);
+      const conEncabezado = new Set([doc.internal.getCurrentPageInfo().pageNumber]);
       const der = { halign: 'right' };
       doc.autoTable({
-        startY: 48,
-        head: [['Espacio', 'Residente', 'Depto', 'Inicio', 'Término', 'Entregó', 'Recibió',
+        startY: y + 3,
+        head: [['Espacio', 'Residente', 'Ocupante', 'Depto', 'Inicio', 'Término', 'Llaves entregadas', 'Llaves devueltas', 'Entregó', 'Recibió',
           'Garantía recibida', 'Descuento', 'Motivo', 'Devuelto', 'Estado']],
         body: d.filas.map((f) => {
           const r = fila(f);
-          return [r.espacio, r.residente, r.depto, r.inicio, r.termino, r.entrego, r.recibio,
+          return [r.espacio, r.residente, r.ocupante, r.depto, r.inicio, r.termino, r.llavesEnt, r.llavesDev, r.entrego, r.recibio,
             r.garantia, r.descuento, r.motivo, r.devuelto, r.estado];
         }),
         foot: [[
-          { content: `TOTALES · ${d.tot.cantidad} arriendo${d.tot.cantidad === 1 ? '' : 's'}`, colSpan: 7 },
+          { content: `TOTALES · ${d.tot.cantidad} arriendo${d.tot.cantidad === 1 ? '' : 's'}`, colSpan: 10 },
           { content: plata(d.tot.garantias), styles: der },
           { content: plata(d.tot.descuentos), styles: der },
           '',
@@ -573,21 +683,153 @@ const Arriendos = (() => {
         ]],
         showFoot: 'lastPage',
         styles: { font: 'helvetica', fontSize: 7, cellPadding: 1.5, overflow: 'linebreak' },
-        headStyles: { fillColor: COLOR_GRAFITO_RGB, textColor: 255, fontStyle: 'bold' },
-        footStyles: { fillColor: [229, 231, 235], textColor: [26, 26, 46], fontStyle: 'bold' },
-        alternateRowStyles: { fillColor: [248, 250, 252] },
+        headStyles: cabeza, footStyles: pieTabla,
         columnStyles: {
-          0: { cellWidth: 22 }, 1: { cellWidth: 30 }, 2: { cellWidth: 11 },
-          3: { cellWidth: 23 }, 4: { cellWidth: 20 }, 5: { cellWidth: 26 }, 6: { cellWidth: 26 },
-          7: { cellWidth: 20, halign: 'right' }, 8: { cellWidth: 18, halign: 'right' },
-          9: { cellWidth: 24 }, 10: { cellWidth: 18, halign: 'right' }, 11: { cellWidth: 'auto' },
+          0: { cellWidth: 17 }, 1: { cellWidth: 22 }, 2: { cellWidth: 22 }, 3: { cellWidth: 11 },
+          4: { cellWidth: 19 }, 5: { cellWidth: 16 }, 6: { cellWidth: 19 }, 7: { cellWidth: 19 },
+          8: { cellWidth: 18 }, 9: { cellWidth: 18 },
+          10: { cellWidth: 16, halign: 'right' }, 11: { cellWidth: 17, halign: 'right' },
+          12: { cellWidth: 20 }, 13: { cellWidth: 15, halign: 'right' }, 14: { cellWidth: 'auto' },
         },
-        margin: { left: 14, right: 14 },
+        margin: { left: 14, right: 14, top: 34, bottom: 16 },
+        // Las hojas siguientes llevan el mismo encabezado con escudo.
+        didDrawPage: (data) => {
+          if (!conEncabezado.has(data.pageNumber)) {
+            conEncabezado.add(data.pageNumber);
+            dibujarEncabezado(doc, anchoHoja, 'Informe de arriendos', subt);
+          }
+        },
       });
       dibujarPiePdf(doc);
       doc.save(`${d.archivo}.pdf`);
     } catch (e) {
       console.error(e); aviso('No se pudo generar el PDF: ' + (e.message || e), 'err');
+    } finally { boton.disabled = false; boton.textContent = t0; }
+  }
+
+  // ---- Comprobante de un arriendo (lo saca el administrador desde el panel) ----
+  async function sacarComprobante(id, boton) {
+    const f = S.filas.find((x) => x.id === id);
+    if (!f) return;
+    const t0 = boton.textContent; boton.disabled = true; boton.textContent = 'Bajando fotos…';
+    try {
+      const fotosRev = await fotosDe(f);
+      const conGarantia = Number(f.garantia_monto) > 0;
+      // Las imágenes se bajan en paralelo; si una falla, ese recuadro sale sin ella.
+      const [dineroEnt, dineroDev, firma, revision] = await Promise.all([
+        conGarantia ? imagenDeBucket(BUCKET_FOTOS, f.garantia_foto_ruta, 900, 0.72) : null,
+        conGarantia ? imagenDeBucket(BUCKET_FOTOS, f.devolucion_foto_ruta, 900, 0.72) : null,
+        conGarantia ? imagenDeBucket(BUCKET_FIRMAS, f.devolucion_firma_ruta, 700, 0.85) : null,
+        Promise.all(fotosRev.map(async (ft) => ({ ft, img: await imagenDeBucket(BUCKET_FOTOS, ft.ruta, 900, 0.72) }))),
+      ]);
+      boton.textContent = 'Armando el PDF…';
+      await asegurarEscudo();
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const anchoHoja = doc.internal.pageSize.getWidth();
+      const altoHoja = doc.internal.pageSize.getHeight();
+      const inst = f.instalacion_nombre || nombreInstalacion(f.instalacion_id) || '';
+      const subt = `${inst} · ${nombreEspacio(f)} · ${fechaLarga(f.inicio)}`;
+      const nuevaHoja = () => { doc.addPage(); dibujarEncabezado(doc, anchoHoja, 'Comprobante de arriendo', subt); return 34; };
+      dibujarEncabezado(doc, anchoHoja, 'Comprobante de arriendo', subt);
+      let y = 34;
+      const X = 10, W = anchoHoja - 20, LIM = altoHoja - 18;
+      const asegurar = (alto) => { if (y + alto > LIM) y = nuevaHoja(); };
+      const dev = f.estado === 'devuelto';
+
+      // --- Tarjeta 1: datos del arriendo (+ foto del dinero en garantía) ---
+      {
+        const alto = dineroEnt ? 80 : 69;
+        asegurar(alto);
+        tarjetaPdf(doc, X, y, W, alto, `${nombreEspacio(f)} · ${f.residente_nombre || ''}`, estadoChip(f));
+        const yc = y + 15;
+        lineasPdf(doc, X, yc, [
+          ['Instalación:', inst],
+          ['Espacio:', nombreEspacio(f)],
+          ['Residente:', f.residente_nombre],
+          ['Depto:', f.depto],
+          ['Ocupante:', f.ocupante_nombre],
+          ['Horario:', `${fechaLarga(f.inicio)} a ${terminoTxt(f)}`],
+          ['Entregó (guardia):', f.entrega_guardia],
+          ['Recibió (guardia):', f.devolucion_guardia],
+          ['Llaves entregadas:', f.llaves_entregadas_en ? fechaLarga(f.llaves_entregadas_en) : '—'],
+          ['Llaves devueltas:', f.llaves_devueltas_en ? fechaLarga(f.llaves_devueltas_en) : '—'],
+        ]);
+        const xd = X + 108, ad = W - 112;
+        if (conGarantia) {
+          if (dineroEnt) {
+            dibujarImagenAjustada(doc, dineroEnt, xd, yc, ad, 55);
+            pieDeImagen(doc, `Foto del dinero en garantía · ${plata(f.garantia_monto)}`, xd, yc + 58);
+          } else {
+            pieDeImagen(doc, `Garantía recibida: ${plata(f.garantia_monto)} (sin foto del dinero)`, xd, yc + 3);
+          }
+        } else {
+          doc.setFontSize(9); doc.setFont('helvetica', 'normal'); doc.setTextColor(...GRIS_T);
+          doc.text(doc.splitTextToSize('Este espacio no lleva garantía: no hay fotos de dinero ni firma.', ad), xd, yc + 3);
+        }
+        y += alto + 6;
+      }
+
+      // --- Tarjeta 2: garantía, descuento, devolución y firma de conformidad ---
+      if (conGarantia) {
+        const hayDesc = Number(f.descuento_monto) > 0;
+        const lineas = [['Garantía recibida:', plata(f.garantia_monto)]];
+        lineas.push(['Descuento:', hayDesc ? plata(f.descuento_monto) : 'Sin descuento']);
+        if (hayDesc) lineas.push(['Motivo:', f.descuento_motivo || '—']);
+        lineas.push(['Monto devuelto:', f.devolucion_monto != null ? plata(f.devolucion_monto) : 'Pendiente de devolución']);
+        if (f.devolucion_en) lineas.push(['Devuelto el:', fechaLarga(f.devolucion_en)]);
+        const altoLineas = 5 * lineas.length;
+        const altoFirma = firma ? 40 : 0;
+        const alto = Math.max(15 + altoLineas + (firma ? altoFirma + 8 : 4), dineroDev ? 15 + 55 + 8 : 0);
+        asegurar(alto);
+        tarjetaPdf(doc, X, y, W, alto, 'Garantía y devolución', dev ? 'DEVUELTA' : 'PENDIENTE DE DEVOLUCIÓN');
+        const yc = y + 15;
+        const yf = lineasPdf(doc, X, yc, lineas);
+        if (firma) {
+          const yFirma = yf + 3;
+          dibujarImagenAjustada(doc, firma, X + 4, yFirma, 96, altoFirma);
+          pieDeImagen(doc, 'Firma del residente en conformidad con la devolución', X + 4, yFirma + altoFirma + 3);
+        }
+        if (dineroDev) {
+          const xd = X + 108, ad = W - 112;
+          dibujarImagenAjustada(doc, dineroDev, xd, yc, ad, 55);
+          pieDeImagen(doc, `Foto del dinero devuelto · ${plata(f.devolucion_monto)}`, xd, yc + 58);
+        }
+        y += alto + 6;
+      }
+
+      // --- Fotos de la revisión: entrada y salida (tarjetas con foto) ---
+      const seccionFotos = (titulo, lista) => {
+        if (!lista.length) return;
+        const gap = 6, wT = (W - gap) / 2, hT = 68;
+        asegurar(14 + hT);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(...COLOR_GRAFITO_RGB);
+        doc.text(`${titulo} (${lista.length})`, X, y + 4);
+        y += 8;
+        lista.forEach((it, i) => {
+          if (i % 2 === 0) asegurar(hT);
+          const x = X + (i % 2) * (wT + gap);
+          doc.setDrawColor(...BORDE_T); doc.setLineWidth(0.3);
+          doc.roundedRect(x, y, wT, hT, 2, 2);
+          if (it.img) dibujarImagenAjustada(doc, it.img, x + 2, y + 2, wT - 4, hT - 14);
+          else recuadroVacio(doc, x + 2, y + 2, wT - 4, hT - 14, 'Foto no disponible');
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...TEXTO_T);
+          const coment = (it.ft.comentario || '').trim();
+          doc.text(doc.splitTextToSize(coment || titulo, wT - 6)[0], x + 3, y + hT - 6);
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...GRIS_T);
+          doc.text(`${it.ft.momento === 'salida' ? 'Salida' : 'Entrada'} · foto ${i + 1} de ${lista.length}`, x + 3, y + hT - 2.5);
+          if (i % 2 === 1 || i === lista.length - 1) y += hT + gap;
+        });
+        y += 2;
+      };
+      seccionFotos('Revisión de entrada', revision.filter((r) => r.ft.momento !== 'salida'));
+      seccionFotos('Revisión de salida', revision.filter((r) => r.ft.momento === 'salida'));
+
+      dibujarPiePdf(doc);
+      doc.save(`comprobante-arriendo-${nombreArchivoSeguro(`${nombreEspacio(f)}-${f.residente_nombre || ''}`)}-${ymdSantiago(new Date(f.inicio))}.pdf`);
+      aviso('Comprobante listo.', 'ok');
+    } catch (e) {
+      console.error(e); aviso('No se pudo sacar el comprobante: ' + (e.message || e), 'err');
     } finally { boton.disabled = false; boton.textContent = t0; }
   }
 
@@ -599,7 +841,7 @@ const Arriendos = (() => {
       await cargarLibreriaExcel();
       const XLSX = window.XLSX;
       const libro = XLSX.utils.book_new();
-      const cab = ['Espacio', 'Residente', 'Depto', 'Inicio', 'Término', 'Entregó (guardia)',
+      const cab = ['Espacio', 'Residente', 'Ocupante', 'Depto', 'Inicio', 'Término', 'Llaves entregadas', 'Llaves devueltas', 'Entregó (guardia)',
         'Recibió (guardia)', 'Garantía recibida ($)', 'Descuento ($)', 'Motivo del descuento',
         'Garantía devuelta ($)', 'Estado'];
       const FILA_CAB = 4;                                   // fila 5 de la hoja
@@ -608,7 +850,7 @@ const Arriendos = (() => {
         [], cab,
         ...d.filas.map((f) => {
           const r = fila(f);
-          return [r.espacio, r.residente, r.depto, r.inicio, r.termino, r.entrego, r.recibio,
+          return [r.espacio, r.residente, r.ocupante, r.depto, r.inicio, r.termino, r.llavesEnt, r.llavesDev, r.entrego, r.recibio,
             garantiaRecibida(f), Number(f.descuento_monto) || 0, r.motivo,
             f.devolucion_monto != null ? Number(f.devolucion_monto) : '', r.estado];
         }),
@@ -616,18 +858,18 @@ const Arriendos = (() => {
       const ultima = aoa.length;                            // última fila de datos (1-based)
       aoa.push([`TOTALES · ${d.tot.cantidad} arriendo${d.tot.cantidad === 1 ? '' : 's'}` +
         (d.tot.canceladas ? ` (sin ${d.tot.canceladas} cancelada${d.tot.canceladas === 1 ? '' : 's'})` : ''),
-        '', '', '', '', '', '', d.tot.garantias, d.tot.descuentos, '', d.tot.devuelto, '']);
+        '', '', '', '', '', '', '', '', '', d.tot.garantias, d.tot.descuentos, '', d.tot.devuelto, '']);
       const hoja = XLSX.utils.aoa_to_sheet(aoa);
       const filaTot = aoa.length;                           // 1-based
-      ['H', 'I', 'K'].forEach((col) => {
+      ['K', 'L', 'N'].forEach((col) => {
         for (let r = FILA_CAB + 1; r <= filaTot; r++) {
           const c = hoja[`${col}${r}`];
           if (c && typeof c.v === 'number') c.z = '#,##0';
         }
       });
-      hoja['!cols'] = [18, 26, 8, 17, 17, 24, 24, 18, 14, 30, 18, 14].map((w) => ({ wch: w }));
-      hoja['!autofilter'] = { ref: `A${FILA_CAB}:L${ultima}` };
-      hoja['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 11 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 11 } }];
+      hoja['!cols'] = [18, 26, 24, 8, 17, 17, 17, 17, 24, 24, 18, 14, 30, 18, 14].map((w) => ({ wch: w }));
+      hoja['!autofilter'] = { ref: `A${FILA_CAB}:O${ultima}` };
+      hoja['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 14 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 14 } }];
       XLSX.utils.book_append_sheet(libro, hoja, 'Arriendos');
       XLSX.writeFile(libro, `${d.archivo}.xlsx`);
     } catch (e) {
@@ -707,6 +949,8 @@ const Arriendos = (() => {
     $('arrDetalle').addEventListener('click', (ev) => {
       const c = ev.target.closest('[data-cancelar]');
       if (c) return cancelarReserva(c.dataset.cancelar);
+      const comp = ev.target.closest('[data-comprobante]');
+      if (comp) return sacarComprobante(comp.dataset.comprobante, comp);
       const img = ev.target.closest('[data-ruta]');
       if (img && typeof mostrarImagenEnModal === 'function') {
         mostrarImagenEnModal(img.dataset.bucket, img.dataset.ruta, img.dataset.tit);

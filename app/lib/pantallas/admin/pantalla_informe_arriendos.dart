@@ -31,6 +31,7 @@ import '../../nucleo/errores.dart';
 import '../../servicios/informe_arriendos_datos.dart';
 import '../../servicios/informe_arriendos_pdf.dart';
 import '../arriendos/arriendos_comunes.dart';
+import 'pantalla_detalle_arriendo_admin.dart';
 
 /// Clave de la consulta: (instalación o null=todas, tipo, día de referencia).
 typedef _Consulta = (String?, TipoPeriodo, DateTime);
@@ -538,7 +539,11 @@ class _TarjetaFila extends StatelessWidget {
             ],
           ),
         );
-    return TarjetaArriendo(
+    return InkWell(
+      borderRadius: BorderRadius.circular(Medidas.redondeo),
+      onTap: () =>
+          Navigator.of(context).push(PantallaDetalleArriendoAdmin.ruta(fila)),
+      child: TarjetaArriendo(
       hijo: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -564,6 +569,11 @@ class _TarjetaFila extends StatelessWidget {
           Text(FormatoInformeArriendos.horario(fila.inicio, fila.termino),
               style: TextStyle(fontSize: 13.5, color: p.textoSuave)),
           const SizedBox(height: 4),
+          dato('Ocupante', FormatoInformeArriendos.ocupanteOGuion(fila)),
+          dato('Llaves entregadas',
+              FormatoInformeArriendos.fechaHoraOGuion(fila.llavesEntregadas)),
+          dato('Llaves devueltas',
+              FormatoInformeArriendos.fechaHoraOGuion(fila.llavesDevueltas)),
           dato('Entregó', fila.entregoGuardia ?? '—'),
           dato('Recibió', fila.recibioGuardia ?? '—'),
           dato('Garantía',
@@ -577,8 +587,22 @@ class _TarjetaFila extends StatelessWidget {
               color: fila.descuento > 0 ? p.rojo : null),
           dato('Devuelto',
               FormatoInformeArriendos.pesos(fila.devolucion, guionSiCero: true)),
+          if (!fila.cancelado) ...[
+            const SizedBox(height: 8),
+            Row(children: [
+              Icon(Icons.picture_as_pdf_rounded,
+                  size: 16, color: colorPrimario(p)),
+              const SizedBox(width: 6),
+              Text('Tocar para ver el detalle y sacar el comprobante',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: colorPrimario(p))),
+            ]),
+          ],
         ],
       ),
+    ),
     );
   }
 }

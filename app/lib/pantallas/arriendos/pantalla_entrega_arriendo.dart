@@ -2,14 +2,19 @@
 // Tomass Seguridad — Arriendos: ENTREGA del espacio (pantalla 2)
 // ============================================================================
 // Pasos (la garantía solo aparece en quincho y sala multiuso):
-//   1. Residente y horario de la reserva (la reserva la hizo la administración)
-//   2. Fotos de entrada (4 a 6) con comentario opcional
-//   3. Garantía en efectivo: monto (prellenado) + foto del dinero
-//   4. Firma del residente  →  "Entregar y generar PDF"
+//   1. Residente, horario y ¿QUIÉN OCUPARÁ el espacio? (por defecto el
+//      residente). Fotos del lugar OPCIONALES (0 a 6): el residente va solo
+//      al espacio, el guardia no lo acompaña en la entrega.
+//   2. Garantía en efectivo: monto (prellenado) + foto del dinero. SOLO la foto
+//      del dinero: al dejar la garantía NO se firma.
+//   3. "Entregué las llaves" (obligatorio)  →  "Entregar espacio"
+//
+// Al guardia no se le entrega ningún PDF: queda guardado en el sistema (el
+// administrador saca el comprobante) y la pantalla muestra una confirmación.
 //
 // Orden al confirmar (si algo falla se puede reintentar sin repetir lo ya
-// hecho): subir fotos → registrarlas → subir dinero y firma → RPC
-// arriendo_entregar → PDF.
+// hecho): subir fotos → registrarlas → subir foto del dinero → RPC
+// arriendo_entregar_v2.
 // Sin conexión NO se puede entregar (ver servicio_arriendos.dart).
 // ============================================================================
 
@@ -18,8 +23,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:printing/printing.dart';
-import 'package:signature/signature.dart';
 
 import '../../config/tema.dart';
 import '../../estado/proveedores.dart';
@@ -27,10 +30,8 @@ import '../../modelos/arriendo.dart';
 import '../../nucleo/errores.dart';
 import '../../nucleo/formato.dart';
 import '../../servicios/servicio_arriendos.dart';
-import 'arriendo_pdf.dart';
 import 'arriendos_comunes.dart';
 
-const int _minFotos = 4;
 const int _maxFotos = 6;
 
 class _FotoLocal {
@@ -68,22 +69,23 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
           ? widget.espacio.montoGarantia.round().toString()
           : '');
   final _nota = TextEditingController();
-  final SignatureController _firma = nuevaFirma();
   File? _fotoDinero;
   String? _rutaDinero;
-  bool _conforme = false;
+  bool _llaves = false;
+  late final TextEditingController _ocupante =
+      TextEditingController(text: widget.arriendo.residenteNombre);
   bool _enviando = false;
   String? _problema;
 
   bool get _conGarantia => widget.espacio.requiereGarantia;
-  int get _totalPasos => _conGarantia ? 4 : 3;
+  int get _totalPasos => _conGarantia ? 3 : 2;
 
-  // Paso lógico: 0 residente, 1 fotos, 2 garantía (si aplica), 3 firma.
+  // Paso lógico: 0 ocupante (+ fotos opcionales), 1 garantía (si aplica),
+  // último: llaves.
   String get _clavePaso => switch (_paso) {
         0 => 'residente',
-        1 => 'fotos',
-        2 => _conGarantia ? 'garantia' : 'firma',
-        _ => 'firma',
+        1 => _conGarantia ? 'garantia' : 'llaves',
+        _ => 'llaves',
       };
 
   int get _montoInt => int.tryParse(_monto.text.trim()) ?? 0;
@@ -91,8 +93,8 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
   @override
   void dispose() {
     _monto.dispose();
+    _ocupante.dispose();
     _nota.dispose();
-    _firma.dispose();
     super.dispose();
   }
 
@@ -180,19 +182,17 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
   // ---------------------------------------------------------------- pasos
   String? _validarPaso() {
     switch (_clavePaso) {
-      case 'fotos':
-        if (_fotos.length < _minFotos) {
-          return 'Faltan fotos: saque al menos $_minFotos '
-              '(${_fotos.length} de $_minFotos).';
+      case 'residente':
+        if (_ocupante.text.trim().isEmpty) {
+          return 'Escriba quién ocupará el espacio.';
         }
       case 'garantia':
         if (_montoInt <= 0) return 'Escriba el monto de la garantía recibida.';
         if (_fotoDinero == null) {
           return 'Falta la foto del dinero recibido.';
         }
-      case 'firma':
-        if (_firma.isEmpty) return 'Falta la firma del residente.';
-        if (!_conforme) return 'Marque que el residente recibe el espacio.';
+      case 'llaves':
+        if (!_llaves) return 'Confirme la entrega de las llaves.';
     }
     return null;
   }
@@ -287,8 +287,6 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
     final servicio = ref.read(servicioArriendosProvider);
     final a = widget.arriendo;
     final instalacion = a.instalacionId;
-    final perfil = ref.read(perfilProvider).valueOrNull;
-    final mensajero = ScaffoldMessenger.of(context);
     final navegador = Navigator.of(context);
 
     setState(() {
@@ -314,7 +312,7 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
         }
       }
 
-      // 2) Dinero y firma.
+      // 2) Foto del dinero de la garantía (sin firma).
       if (_conGarantia && _rutaDinero == null) {
         _rutaDinero = await servicio.subirArchivo(
             archivo: _fotoDinero!,
@@ -322,57 +320,23 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
             arriendoId: a.id,
             etiqueta: 'garantia');
       }
-      final archivoFirma = await firmaAArchivo(_firma, 'firma_entrega');
-      final rutaFirma = await servicio.subirArchivo(
-          archivo: archivoFirma,
-          instalacionId: instalacion,
-          arriendoId: a.id,
-          etiqueta: 'firma-entrega');
 
       // 3) La entrega en sí.
       await servicio.entregar(
         arriendoId: a.id,
         garantiaMonto: _conGarantia ? _montoInt : 0,
         garantiaFotoRuta: _conGarantia ? _rutaDinero : null,
-        firmaRuta: rutaFirma,
         nota: _nota.text,
+        ocupante: _ocupante.text,
+        llaves: _llaves,
       );
 
-      // 4) PDF (si falla, la entrega ya quedó registrada igual).
-      var pdfOk = true;
-      try {
-        final pdf = await ArriendoPdf.armar(
-          esDevolucion: false,
-          instalacion: perfil?.nombreCondominio ?? '',
-          espacio: widget.espacio,
-          arriendo: a,
-          guardia: perfil?.nombreCompleto ?? '',
-          fotosEntrada: [
-            for (final f in _fotos)
-              FotoParaPdf(
-                  bytes: await f.archivo.readAsBytes(),
-                  comentario: f.comentario),
-          ],
-          garantiaMonto: _conGarantia ? _montoInt : 0,
-          fotoDinero: _fotoDinero == null ? null : await _fotoDinero!.readAsBytes(),
-          firma: await archivoFirma.readAsBytes(),
-          nota: _nota.text,
-        );
-        await Printing.sharePdf(
-            bytes: pdf,
-            filename:
-                'entrega-${widget.espacio.nombre.toLowerCase().replaceAll(' ', '-')}-'
-                '${a.inicio.toIso8601String().substring(0, 10)}.pdf');
-      } catch (_) {
-        pdfOk = false;
-      }
-
-      mensajero.showSnackBar(SnackBar(
-        content: Text(pdfOk
-            ? '${widget.espacio.nombre} entregado a ${a.residenteNombre}.'
-            : 'Entrega registrada. No se pudo generar el PDF; puede '
-                'volver a verlo desde el panel.'),
-      ));
+      // 4) Confirmación clara: queda guardado en el sistema (sin PDF).
+      if (!mounted) return;
+      await mostrarGuardadoEnSistema(context,
+          titulo: 'Quedó guardado en el sistema',
+          detalle: '${widget.espacio.nombre} entregado a ${a.residenteNombre}.'
+              '${_conGarantia ? ' Garantía recibida: ${pesos(_montoInt)}.' : ''}');
       navegador.pop(true);
     } catch (falla) {
       if (!mounted) return;
@@ -390,14 +354,13 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
     final p = paletaDe(context);
     final ultimo = _paso == _totalPasos - 1;
     final titulos = _conGarantia
-        ? ['Residente y horario', 'Fotos de entrada', 'Garantía', 'Firma del residente']
-        : ['Residente y horario', 'Fotos de entrada', 'Firma del residente'];
+        ? ['Ocupante y horario', 'Garantía', 'Llaves']
+        : ['Ocupante y horario', 'Llaves'];
 
     final textoBoton = switch (_clavePaso) {
-      'residente' => 'Continuar a fotos de entrada',
-      'fotos' => _conGarantia ? 'Continuar a garantía' : 'Continuar a firma',
-      'garantia' => 'Continuar a firma',
-      _ => 'Entregar y generar PDF',
+      'residente' => _conGarantia ? 'Continuar a garantía' : 'Continuar a llaves',
+      'garantia' => 'Continuar a llaves',
+      _ => 'Entregar espacio',
     };
 
     return PopScope(
@@ -435,9 +398,8 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
             const SizedBox(height: 14),
             switch (_clavePaso) {
               'residente' => _pasoResidente(p),
-              'fotos' => _pasoFotos(p),
               'garantia' => _pasoGarantia(p),
-              _ => _pasoFirma(p),
+              _ => _pasoLlaves(p),
             },
             if (_problema != null) AvisoArriendo(_problema!),
             if (widget.esDirecta && !_enviando)
@@ -464,7 +426,7 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
         ),
         bottomNavigationBar: BarraAccion(
           texto: textoBoton,
-          icono: ultimo ? Icons.picture_as_pdf_outlined : null,
+          icono: ultimo ? Icons.check_circle_outline_rounded : null,
           verde: ultimo,
           cargando: _enviando,
           alTocar: ultimo ? _entregar : _siguiente,
@@ -521,6 +483,16 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
         ),
         const SizedBox(height: 14),
         TextField(
+          controller: _ocupante,
+          maxLength: 120,
+          textCapitalization: TextCapitalization.words,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+              labelText: '¿Quién ocupará el espacio?',
+              helperText: 'Por defecto, el residente.'),
+        ),
+        const SizedBox(height: 6),
+        TextField(
           controller: _nota,
           maxLength: 300,
           maxLines: 2,
@@ -528,6 +500,9 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
           decoration: const InputDecoration(
               labelText: 'Observación de la entrega (opcional)'),
         ),
+        const SizedBox(height: 8),
+        const Rotulo('Fotos del lugar (opcional)'),
+        _pasoFotos(p),
       ],
     );
   }
@@ -560,7 +535,8 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
         ),
         const SizedBox(height: 10),
         Text(
-          '${_fotos.length} fotos tomadas · mínimo $_minFotos, máximo $_maxFotos.'
+          'Opcional: el residente va solo al espacio. '
+          '${_fotos.length} de máximo $_maxFotos fotos.'
           '\nToque una foto para comentarla (daños, manchas) o repetirla.',
           style: TextStyle(fontSize: 13.5, color: p.textoSuave),
         ),
@@ -628,7 +604,7 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
     );
   }
 
-  Widget _pasoFirma(Paleta p) {
+  Widget _pasoLlaves(Paleta p) {
     final a = widget.arriendo;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -637,32 +613,24 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
           hijo: Column(children: [
             _dato(p, 'Espacio', widget.espacio.nombre),
             _dato(p, 'Residente', a.residenteYDepto),
+            _dato(p, 'Ocupará', _ocupante.text.trim(), fuerte: true),
             _dato(p, 'Horario',
                 '${Formato.hora(a.inicio)} a ${Formato.hora(a.termino)}'),
             if (_conGarantia)
               _dato(p, 'Garantía', '${pesos(_montoInt)} en efectivo',
                   fuerte: true,
                   color: p.noche ? Colores.primarioNoche : Colores.grafito),
-            _dato(p, 'Fotos de entrada', '${_fotos.length}'),
+            _dato(p, 'Fotos del lugar', _fotos.isEmpty ? 'Sin fotos' : '${_fotos.length}'),
           ]),
         ),
-        const Rotulo('Firma digital del residente'),
-        RecuadroFirma(
-          controlador: _firma,
-          alBorrar: _enviando ? null : () => setState(() => _firma.clear()),
-        ),
-        const SizedBox(height: 8),
-        CheckboxListTile(
-          value: _conforme,
-          onChanged: _enviando ? null : (v) => setState(() => _conforme = v ?? false),
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
-          title: Text(
-              'Recibo el espacio (${widget.espacio.nombre}) en el estado '
-              'indicado en las fotos.',
-              style: TextStyle(fontSize: 14.5, color: p.texto)),
+        const SizedBox(height: 12),
+        CasillaLlaves(
+          valor: _llaves,
+          texto: 'Entregué las llaves',
+          alCambiar: _enviando ? null : (v) => setState(() => _llaves = v),
         ),
       ],
     );
   }
 }
+

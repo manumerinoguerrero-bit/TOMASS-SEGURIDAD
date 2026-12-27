@@ -4,13 +4,21 @@
 // Una sola pantalla con scroll:
 //   * Las fotos de entrada junto a las nuevas de salida (mismo lugar, mismo
 //     orden), con comentario opcional si hay daños.
+//   * El guardia ACOMPAÑA al residente a revisar cómo entrega el espacio y saca
+//     las fotos de respaldo (limpio y aseado). Mínimo 1 a 2 fotos.
+//   * Constancia "Recibí las llaves" (obligatoria).
 //   * Descuento por daños con su motivo (solo donde hay garantía).
 //   * "Garantía a devolver" = garantía − descuento, calculada en vivo.
-//   * Foto del dinero entregado y firma de recibido  →  "Cerrar arriendo".
+//   * Foto del dinero entregado y la ÚNICA firma: la del residente, al FINAL,
+//     en conformidad con la devolución de su dinero (solo si hubo garantía;
+//     piscina y cowork no llevan garantía ni firma)  →  "Cerrar arriendo".
+//
+// Al guardia no se le entrega ningún PDF: queda guardado en el sistema y el
+// administrador saca el comprobante desde su app o la web.
 //
 // Al confirmar: subir fotos de salida → registrarlas → subir dinero y firma →
-// RPC arriendo_devolver → PDF. Si algo falla se reintenta sin repetir lo
-// ya hecho. Sin conexión NO se puede cerrar (ver servicio_arriendos.dart).
+// RPC arriendo_devolver_v2. Si algo falla se reintenta sin repetir lo ya
+// hecho. Sin conexión NO se puede cerrar (ver servicio_arriendos.dart).
 // ============================================================================
 
 import 'dart:io';
@@ -18,7 +26,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:printing/printing.dart';
 import 'package:signature/signature.dart';
 
 import '../../estado/proveedores.dart';
@@ -26,10 +33,9 @@ import '../../modelos/arriendo.dart';
 import '../../nucleo/errores.dart';
 import '../../nucleo/formato.dart';
 import '../../servicios/servicio_arriendos.dart';
-import 'arriendo_pdf.dart';
 import 'arriendos_comunes.dart';
 
-const int _maxExtras = 4;
+const int _maxExtras = 6;
 
 final _fotosDelArriendoProvider = FutureProvider.autoDispose
     .family<List<ArriendoFoto>, String>((ref, arriendoId) {
@@ -64,6 +70,7 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
   final SignatureController _firma = nuevaFirma();
   File? _fotoDinero;
   String? _rutaDinero;
+  bool _llaves = false;
   bool _enviando = false;
   String? _problema;
 
@@ -160,7 +167,9 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
   int _salidasTomadas() => _porEntrada.length + _extras.length;
 
   String? _validar(int entradas) {
-    final requeridas = entradas == 0 ? 1 : (entradas < 4 ? entradas : 4);
+    // Sin fotos de entrada (el residente va solo al espacio): al menos 2 de
+    // salida. Con fotos de entrada: una por cada una, hasta 2.
+    final requeridas = entradas == 0 ? 2 : (entradas < 2 ? entradas : 2);
     if (_salidasTomadas() < requeridas) {
       return 'Faltan fotos de salida: saque al menos $requeridas '
           '(${_salidasTomadas()} de $requeridas).';
@@ -171,7 +180,10 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
     if (_conGarantia && _aDevolver > 0 && _fotoDinero == null) {
       return 'Falta la foto del dinero entregado.';
     }
-    if (_firma.isEmpty) return 'Falta la firma de recibido.';
+    if (_conGarantia && _firma.isEmpty) {
+      return 'Falta la firma del residente en conformidad.';
+    }
+    if (!_llaves) return 'Confirme que recibió las llaves.';
     return null;
   }
 
@@ -183,8 +195,6 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
     }
     final servicio = ref.read(servicioArriendosProvider);
     final a = widget.arriendo;
-    final perfil = ref.read(perfilProvider).valueOrNull;
-    final mensajero = ScaffoldMessenger.of(context);
     final navegador = Navigator.of(context);
 
     setState(() {
@@ -220,12 +230,16 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
             arriendoId: a.id,
             etiqueta: 'devolucion');
       }
-      final archivoFirma = await firmaAArchivo(_firma, 'firma_devolucion');
-      final rutaFirma = await servicio.subirArchivo(
-          archivo: archivoFirma,
-          instalacionId: a.instalacionId,
-          arriendoId: a.id,
-          etiqueta: 'firma-devolucion');
+      // La firma solo existe cuando hubo garantía (piscina/cowork: no se pide).
+      String? rutaFirma;
+      if (_conGarantia) {
+        final archivoFirma = await firmaAArchivo(_firma, 'firma_devolucion');
+        rutaFirma = await servicio.subirArchivo(
+            archivo: archivoFirma,
+            instalacionId: a.instalacionId,
+            arriendoId: a.id,
+            etiqueta: 'firma-devolucion');
+      }
 
       // 3) Cerrar el arriendo. El servidor calcula el reintegro oficial.
       final reintegro = await servicio.devolver(
@@ -234,58 +248,15 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
         descuentoMotivo: _conGarantia ? _motivo.text : null,
         devolucionFotoRuta: devuelve ? _rutaDinero : null,
         firmaRuta: rutaFirma,
+        llaves: _llaves,
       );
 
-      // 4) PDF (si falla, el cierre ya quedó registrado igual).
-      var pdfOk = true;
-      try {
-        final fotosEntrada = <FotoParaPdf>[
-          for (final e in entradas)
-            FotoParaPdf(
-                bytes: await servicio.bytesParaPdf(e.ruta),
-                comentario: e.comentario),
-        ];
-        final fotosSalida = <FotoParaPdf>[
-          for (var i = 0; i < entradas.length; i++)
-            _porEntrada[i] == null
-                ? const FotoParaPdf()
-                : FotoParaPdf(
-                    bytes: await _porEntrada[i]!.archivo.readAsBytes(),
-                    comentario: _porEntrada[i]!.comentario),
-          for (final s in _extras)
-            FotoParaPdf(
-                bytes: await s.archivo.readAsBytes(), comentario: s.comentario),
-        ];
-        final pdf = await ArriendoPdf.armar(
-          esDevolucion: true,
-          instalacion: perfil?.nombreCondominio ?? '',
-          espacio: widget.espacio,
-          arriendo: a,
-          guardia: perfil?.nombreCompleto ?? '',
-          fotosEntrada: fotosEntrada,
-          fotosSalida: fotosSalida,
-          garantiaMonto: _garantia,
-          fotoDinero: _fotoDinero == null ? null : await _fotoDinero!.readAsBytes(),
-          firma: await archivoFirma.readAsBytes(),
-          descuentoMonto: _descuentoInt,
-          descuentoMotivo: _motivo.text,
-          reintegro: reintegro,
-        );
-        await Printing.sharePdf(
-            bytes: pdf,
-            filename:
-                'devolucion-${widget.espacio.nombre.toLowerCase().replaceAll(' ', '-')}-'
-                '${a.inicio.toIso8601String().substring(0, 10)}.pdf');
-      } catch (_) {
-        pdfOk = false;
-      }
-
-      mensajero.showSnackBar(SnackBar(
-        content: Text(pdfOk
-            ? 'Arriendo cerrado.'
-                '${_conGarantia ? ' Garantía devuelta: ${pesos(reintegro)}.' : ''}'
-            : 'Arriendo cerrado. No se pudo generar el PDF.'),
-      ));
+      // 4) Confirmación clara: queda guardado en el sistema (sin PDF).
+      if (!mounted) return;
+      await mostrarGuardadoEnSistema(context,
+          titulo: 'Quedó guardado en el sistema',
+          detalle: 'Arriendo de ${widget.espacio.nombre} cerrado.'
+              '${_conGarantia ? ' Garantía devuelta: ${pesos(reintegro)}.' : ''}');
       navegador.pop(true);
     } catch (falla) {
       if (!mounted) return;
@@ -348,7 +319,7 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
               ],
             ),
           ),
-          const Rotulo('Fotos de entrada y de salida'),
+          const Rotulo('Revisión con el residente: fotos de salida'),
           if (fotos.isLoading)
             const Padding(
                 padding: EdgeInsets.all(24),
@@ -387,7 +358,8 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
                 ),
               ),
             if (entradas.isEmpty)
-              Text('Este arriendo no tiene fotos de entrada registradas.',
+              Text('Sin fotos de entrada (el residente fue solo al espacio). '
+                  'Acompáñelo a revisar y saque al menos 2 fotos de cómo lo entrega.',
                   style: TextStyle(fontSize: 14, color: p.textoSuave)),
             // Fotos de salida extra (algo que no estaba en las de entrada).
             if (_extras.isNotEmpty)
@@ -424,7 +396,8 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
               ),
             ),
             Text(
-              'Toque una foto de salida para comentarla si hay daños o suciedad.',
+              'Acompañe al residente a revisar: saque fotos de que quedó limpio y aseado. '
+              'Toque una foto para comentarla si hay daños o suciedad.',
               style: TextStyle(fontSize: 13, color: p.textoSuave),
             ),
           ],
@@ -532,11 +505,31 @@ class _EstadoDevolucion extends ConsumerState<PantallaDevolucionArriendo> {
             ],
           ],
 
-          // ---- Firma
-          const Rotulo('Firma de recibido'),
-          RecuadroFirma(
-            controlador: _firma,
-            alBorrar: _enviando ? null : () => setState(() => _firma.clear()),
+          // ---- Firma del residente (única firma; solo con garantía)
+          if (_conGarantia) ...[
+            const Rotulo('Firma del residente en conformidad'),
+            TarjetaArriendo(
+              hijo: Text(
+                'Recibí conforme el monto devuelto de ${pesos(_aDevolver)} '
+                'por concepto de garantía.',
+                style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: p.texto),
+              ),
+            ),
+            const SizedBox(height: 10),
+            RecuadroFirma(
+              controlador: _firma,
+              alBorrar:
+                  _enviando ? null : () => setState(() => _firma.clear()),
+            ),
+          ],
+          const SizedBox(height: 12),
+          CasillaLlaves(
+            valor: _llaves,
+            texto: 'Recibí las llaves',
+            alCambiar: _enviando ? null : (v) => setState(() => _llaves = v),
           ),
           if (_problema != null) AvisoArriendo(_problema!),
         ],
