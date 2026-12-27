@@ -4,8 +4,11 @@
 // Quincho, piscina, sala multiuso y sala cowork con su estado de hoy:
 //   Libre / Ocupado, y "Con garantía" donde se cobra garantía en efectivo.
 //
-// El guardia NO crea reservas (las crea la administración en el panel web).
-// Desde acá solo ENTREGA una reserva de hoy o RECIBE un espacio ocupado.
+// La administración lleva las reservas y avisa por correo. El guardia solo
+// REGISTRA: anota el arriendo (hoy o de una fecha futura), ENTREGA el espacio
+// el día que corresponde y lo RECIBE de vuelta. Cada espacio muestra además los
+// registros de los próximos días; los que creó el propio guardia y siguen sin
+// entregar se pueden anular.
 // ============================================================================
 
 import 'package:flutter/material.dart';
@@ -21,6 +24,7 @@ import '../../nucleo/formato.dart';
 import '../../servicios/servicio_arriendos.dart';
 import 'arriendos_comunes.dart';
 import 'pantalla_devolucion_arriendo.dart';
+import 'pantalla_entrega_directa_arriendo.dart';
 import 'pantalla_entrega_arriendo.dart';
 
 class PantallaArriendos extends ConsumerWidget {
@@ -81,7 +85,8 @@ class PantallaArriendos extends ConsumerWidget {
                   ),
                 ),
               for (final e in lista) ...[
-                _TarjetaEspacio(item: e),
+                _TarjetaEspacio(
+                    item: e, todos: [for (final x in lista) x.espacio]),
                 const SizedBox(height: 12),
               ],
             ],
@@ -93,9 +98,12 @@ class PantallaArriendos extends ConsumerWidget {
 }
 
 class _TarjetaEspacio extends ConsumerWidget {
-  const _TarjetaEspacio({required this.item});
+  const _TarjetaEspacio({required this.item, required this.todos});
 
   final EspacioConEstado item;
+
+  /// Todos los espacios de la instalación (para elegir otro en el formulario).
+  final List<EspacioComun> todos;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -104,16 +112,21 @@ class _TarjetaEspacio extends ConsumerWidget {
     final uso = item.enUso;
     final reserva = item.reservaDeHoy;
 
+    final miId = ref.watch(perfilProvider).valueOrNull?.id;
+    final ahora = DateTime.now();
+    final hoy = DateTime(ahora.year, ahora.month, ahora.day);
+    final finDeHoy = DateTime(hoy.year, hoy.month, hoy.day + 1);
+
     final String detalle;
     if (uso != null) {
       detalle = '${uso.residenteYDepto} · hasta ${Formato.hora(uso.termino)}';
     } else if (reserva != null) {
-      detalle = 'Reserva hoy ${Formato.hora(reserva.inicio)} a '
+      detalle = 'Registro hoy ${Formato.hora(reserva.inicio)} a '
           '${Formato.hora(reserva.termino)} · ${reserva.residenteYDepto}';
     } else {
       detalle = e.horario != null
-          ? 'Horario ${e.horario} · sin reserva para hoy'
-          : 'Sin reserva para hoy';
+          ? 'Horario ${e.horario} · sin registro para hoy'
+          : 'Sin registro para hoy';
     }
 
     Future<void> abrir(Widget pantalla) async {
@@ -122,6 +135,89 @@ class _TarjetaEspacio extends ConsumerWidget {
       ));
       ref.invalidate(espaciosConEstadoProvider);
     }
+
+    // Registrar: la fecha puede ser hoy o futura. Si es para entregar ahora,
+    // sigue con la entrega (con anulación automática si sale en el 1.er paso);
+    // si es anticipado, solo se guarda y se vuelve a la lista.
+    Future<void> registrar() async {
+      final r = await Navigator.of(context).push<ResultadoRegistroArriendo>(
+          MaterialPageRoute<ResultadoRegistroArriendo>(
+              builder: (_) => ConTemaArriendos(
+                  hijo: PantallaEntregaDirectaArriendo(
+                      espacio: e, espacios: todos))));
+      if (r == null) {
+        ref.invalidate(espaciosConEstadoProvider);
+        return;
+      }
+      if (!context.mounted) return;
+      if (r.entregarAhora) {
+        final esp = todos.firstWhere((x) => x.id == r.arriendo.espacioId,
+            orElse: () => e);
+        await abrir(PantallaEntregaArriendo(
+            arriendo: r.arriendo, espacio: esp, esDirecta: true));
+        return;
+      }
+      ref.invalidate(espaciosConEstadoProvider);
+      final a = r.arriendo;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          duration: const Duration(seconds: 5),
+          content: Text('Registro guardado: ${a.residenteYDepto} · '
+              '${_cuando(a.inicio, hoy)} ${Formato.hora(a.inicio)} a '
+              '${Formato.hora(a.termino)}.')));
+    }
+
+    Future<void> anular(Arriendo a) async {
+      final mensajero = ScaffoldMessenger.of(context);
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: p.fondo,
+          surfaceTintColor: Colors.transparent,
+          title: Text('¿Anular este registro?',
+              style: TextStyle(fontWeight: FontWeight.w800, color: p.texto)),
+          content: Text(
+              '${a.residenteYDepto}\n${_cuando(a.inicio, hoy)} · '
+              '${Formato.hora(a.inicio)} a ${Formato.hora(a.termino)}\n\n'
+              'El horario quedará libre. Solo puede anular los registros que usted creó y aún no entregó.',
+              style: TextStyle(fontSize: 15, color: p.texto)),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Volver')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text('Anular registro',
+                    style: TextStyle(
+                        color: p.rojo, fontWeight: FontWeight.w800))),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      try {
+        await ref.read(servicioArriendosProvider).anularDirecto(a.id);
+        mensajero.showSnackBar(const SnackBar(
+            content: Text('Registro anulado. El horario quedó libre.')));
+      } catch (falla) {
+        final err = Traductor.traducir(falla);
+        mensajero.showSnackBar(SnackBar(
+            duration: const Duration(seconds: 6),
+            content: Text('No se pudo anular: ${err.mensaje}'
+                '${err.detalle != null ? ' ${err.detalle}' : ''}')));
+      }
+      ref.invalidate(espaciosConEstadoProvider);
+    }
+
+    ButtonStyle estiloLleno() => ElevatedButton.styleFrom(
+          backgroundColor: colorPrimario(p),
+          foregroundColor: textoSobrePrimario(p),
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Medidas.redondeoChico)),
+          textStyle:
+              GoogleFonts.inter(fontSize: 16.5, fontWeight: FontWeight.w800),
+        );
+
+    final proximos = item.proximos;
 
     return TarjetaArriendo(
       hijo: Column(
@@ -170,7 +266,7 @@ class _TarjetaEspacio extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 14),
-          if (uso != null)
+          if (uso != null) ...[
             SizedBox(
               height: 56,
               width: double.infinity,
@@ -190,30 +286,157 @@ class _TarjetaEspacio extends ConsumerWidget {
                     ? 'Recibir y devolver garantía'
                     : 'Recibir espacio'),
               ),
-            )
-          else if (reserva != null)
-            SizedBox(
-              height: 56,
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () => abrir(
-                    PantallaEntregaArriendo(arriendo: reserva, espacio: e)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: colorPrimario(p),
-                  foregroundColor: textoSobrePrimario(p),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.circular(Medidas.redondeoChico)),
-                  textStyle: GoogleFonts.inter(
-                      fontSize: 16.5, fontWeight: FontWeight.w800),
-                ),
-                child: const Text('Entregar espacio'),
+            ),
+            const SizedBox(height: 10),
+          ],
+          SizedBox(
+            height: 56,
+            width: double.infinity,
+            child: uso == null
+                ? ElevatedButton.icon(
+                    onPressed: registrar,
+                    icon: const Icon(Icons.edit_calendar_rounded),
+                    style: estiloLleno(),
+                    label: const Text('Registrar arriendo'),
+                  )
+                : OutlinedButton.icon(
+                    onPressed: registrar,
+                    icon: const Icon(Icons.edit_calendar_rounded),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: p.texto,
+                      side: BorderSide(color: p.linea, width: 1.4),
+                      shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(Medidas.redondeoChico)),
+                      textStyle: GoogleFonts.inter(
+                          fontSize: 15.5, fontWeight: FontWeight.w800),
+                    ),
+                    label: const Text('Registrar otro arriendo'),
+                  ),
+          ),
+          const SizedBox(height: 10),
+          Text('Las reservas y pagos los lleva la administración.',
+              style: TextStyle(fontSize: 13, color: p.textoSuave)),
+          if (proximos.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const Rotulo('Próximos registros'),
+            for (final a in proximos) ...[
+              _FilaRegistro(
+                arriendo: a,
+                hoy: hoy,
+                esDeHoy: a.inicio.isBefore(finDeHoy) &&
+                    a.termino.isAfter(ahora.subtract(const Duration(hours: 12))),
+                esMio: miId != null && a.creadoPor == miId,
+                alEntregar: () => abrir(
+                    PantallaEntregaArriendo(arriendo: a, espacio: e)),
+                alAnular: () => anular(a),
               ),
-            )
-          else
-            Text('Las reservas las hace la administración.',
-                style: TextStyle(fontSize: 13, color: p.textoSuave)),
+              const SizedBox(height: 8),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// "Hoy", "Mañana" o "vie 2 ene".
+String _cuando(DateTime d, DateTime hoy) {
+  final dif = DateTime(d.year, d.month, d.day).difference(hoy).inDays;
+  if (dif == 0) return 'Hoy';
+  if (dif == 1) return 'Mañana';
+  return Formato.diaYMes(d);
+}
+
+class _FilaRegistro extends StatelessWidget {
+  const _FilaRegistro({
+    required this.arriendo,
+    required this.hoy,
+    required this.esDeHoy,
+    required this.esMio,
+    required this.alEntregar,
+    required this.alAnular,
+  });
+
+  final Arriendo arriendo;
+  final DateTime hoy;
+  final bool esDeHoy;
+  final bool esMio;
+  final VoidCallback alEntregar;
+  final VoidCallback alAnular;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = paletaDe(context);
+    final a = arriendo;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: p.linea),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Text(_cuando(a.inicio, hoy),
+                style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: esDeHoy ? colorPrimario(p) : p.texto)),
+            const SizedBox(width: 8),
+            Text('${Formato.hora(a.inicio)} a ${Formato.hora(a.termino)}',
+                style: TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w700, color: p.texto)),
+          ]),
+          const SizedBox(height: 4),
+          Text(a.residenteYDepto,
+              style: TextStyle(fontSize: 14.5, color: p.textoSuave)),
+          if (esDeHoy || esMio) ...[
+            const SizedBox(height: 10),
+            Row(children: [
+              if (esDeHoy)
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: ElevatedButton(
+                      onPressed: alEntregar,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: colorPrimario(p),
+                        foregroundColor: textoSobrePrimario(p),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(Medidas.redondeoChico)),
+                        textStyle: GoogleFonts.inter(
+                            fontSize: 15, fontWeight: FontWeight.w800),
+                      ),
+                      child: const Text('Entregar espacio'),
+                    ),
+                  ),
+                ),
+              if (esDeHoy && esMio) const SizedBox(width: 8),
+              if (esMio)
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: OutlinedButton(
+                      onPressed: alAnular,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: p.rojo,
+                        side: BorderSide(color: p.rojo, width: 1.4),
+                        shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(Medidas.redondeoChico)),
+                        textStyle: GoogleFonts.inter(
+                            fontSize: 15, fontWeight: FontWeight.w800),
+                      ),
+                      child: const Text('Anular registro'),
+                    ),
+                  ),
+                ),
+            ]),
+          ],
         ],
       ),
     );

@@ -52,7 +52,7 @@ class ServicioArriendos {
   // --------------------------------------------------------------------------
   // Lista de espacios con su estado de hoy
   // --------------------------------------------------------------------------
-  Future<List<EspacioConEstado>> espaciosConEstado() async {
+  Future<List<EspacioConEstado>> espaciosConEstado({int diasAdelante = 14}) async {
     try {
       final condominioId = await _condominioActivo();
       if (condominioId == null) return const [];
@@ -68,20 +68,25 @@ class ServicioArriendos {
           .map((f) => EspacioComun.desdeMapa(Map<String, dynamic>.from(f)))
           .toList();
 
+      // Entregados (sin importar la fecha: siguen ocupando el espacio) y los
+      // registros sin entregar de hoy hasta dentro de [diasAdelante] días.
+      final ahora = DateTime.now();
+      final inicioDeHoy = DateTime(ahora.year, ahora.month, ahora.day);
+      final finDeHoy = DateTime(ahora.year, ahora.month, ahora.day + 1);
+      final limite = DateTime(ahora.year, ahora.month, ahora.day + diasAdelante + 1);
       final filasArriendos = await _supabase
           .from('arriendos')
           .select()
           .eq('instalacion_id', condominioId)
-          .inFilter('estado', ['reservado', 'entregado'])
+          .or('estado.eq.entregado,and(estado.eq.reservado,'
+              'termino.gte.${inicioDeHoy.toUtc().toIso8601String()},'
+              'inicio.lt.${limite.toUtc().toIso8601String()})')
           .order('inicio')
           .limit(300)
           .timeout(Entorno.esperaMaxima);
       final arriendos = (filasArriendos as List)
           .map((f) => Arriendo.desdeMapa(Map<String, dynamic>.from(f)))
           .toList();
-
-      final ahora = DateTime.now();
-      final finDeHoy = DateTime(ahora.year, ahora.month, ahora.day + 1);
 
       return [
         for (final e in espacios)
@@ -94,6 +99,10 @@ class ServicioArriendos {
                 a.estado == EstadoArriendo.reservado &&
                 a.inicio.isBefore(finDeHoy) &&
                 a.termino.isAfter(ahora.subtract(const Duration(hours: 12))))),
+            proximos: arriendos
+                .where((a) =>
+                    a.espacioId == e.id && a.estado == EstadoArriendo.reservado)
+                .toList(),
           ),
       ];
     } catch (falla) {
@@ -216,6 +225,47 @@ class ServicioArriendos {
       return await compute(_achicar, original);
     } catch (_) {
       return null;
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // Entrega directa (migración 62): sin reserva previa de la administración
+  // --------------------------------------------------------------------------
+  /// Registra un arriendo desde el teléfono del guardia (hoy o con fecha
+  /// futura, avisado por la administración) y devuelve el arriendo recién
+  /// creado, en estado "reservado". Si es para entregar ahora, la app sigue con
+  /// la entrega de siempre; si es anticipado, queda guardado hasta su día.
+  Future<Arriendo> registrarDirecto({
+    required String espacioId,
+    required String residente,
+    String? depto,
+    required DateTime inicio,
+    required DateTime termino,
+  }) async {
+    try {
+      final id = await _supabase.rpc('arriendo_registrar_directo', params: {
+        'p_espacio': espacioId,
+        'p_residente': residente.trim(),
+        'p_depto': (depto == null || depto.trim().isEmpty) ? null : depto.trim(),
+        'p_inicio': inicio.toUtc().toIso8601String(),
+        'p_termino': termino.toUtc().toIso8601String(),
+      }).timeout(Entorno.esperaMaxima);
+      return await arriendo(id as String);
+    } catch (falla) {
+      throw Traductor.traducir(falla);
+    }
+  }
+
+  /// Anula un registro directo que el mismo guardia creó y todavía no entregó
+  /// (RPC arriendo_anular_directo, migración 62): lo pasa a "cancelado" y libera
+  /// el horario. Las fotos ya subidas quedan como respaldo.
+  Future<void> anularDirecto(String arriendoId) async {
+    try {
+      await _supabase
+          .rpc('arriendo_anular_directo', params: {'p_id': arriendoId})
+          .timeout(Entorno.esperaMaxima);
+    } catch (falla) {
+      throw Traductor.traducir(falla);
     }
   }
 

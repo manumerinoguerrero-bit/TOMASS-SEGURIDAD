@@ -43,10 +43,18 @@ class _FotoLocal {
 
 class PantallaEntregaArriendo extends ConsumerStatefulWidget {
   const PantallaEntregaArriendo(
-      {super.key, required this.arriendo, required this.espacio});
+      {super.key,
+      required this.arriendo,
+      required this.espacio,
+      this.esDirecta = false});
 
   final Arriendo arriendo;
   final EspacioComun espacio;
+
+  /// true solo cuando el guardia acaba de crear el registro con "Entrega
+  /// directa": entonces puede anularlo (botón "Cancelar registro" o al salir
+  /// con atrás sin terminar). Las reservas de la administración no cambian.
+  final bool esDirecta;
 
   @override
   ConsumerState<PantallaEntregaArriendo> createState() => _EstadoEntrega();
@@ -202,6 +210,73 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
     });
   }
 
+  // ---------------------------------------------------------------- anular
+  /// Anula el registro directo (mejor esfuerzo). Devuelve true si quedó anulado.
+  /// Si falla (red, ya entregado…) avisa y deja el arriendo como está: seguirá
+  /// visible en la lista para terminarlo.
+  Future<bool> _anularRegistro() async {
+    final mensajero = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(servicioArriendosProvider).anularDirecto(widget.arriendo.id);
+      mensajero.showSnackBar(const SnackBar(
+          content: Text('Registro cancelado. El horario quedó libre.')));
+      return true;
+    } catch (falla) {
+      final e = Traductor.traducir(falla);
+      mensajero.showSnackBar(SnackBar(
+          duration: const Duration(seconds: 6),
+          content: Text('No se pudo cancelar el registro: ${e.mensaje} '
+              'Quedó pendiente en la lista; puede terminarlo o cancelarlo después.')));
+      return false;
+    }
+  }
+
+  Future<void> _cancelarRegistro() async {
+    final p = paletaDe(context);
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: p.fondo,
+        surfaceTintColor: Colors.transparent,
+        title: Text('¿Cancelar este registro?',
+            style: TextStyle(
+                fontSize: 20, fontWeight: FontWeight.w800, color: p.texto)),
+        content: Text(
+            style: TextStyle(fontSize: 15.5, color: p.texto),
+            'Se anula la entrega de ${widget.espacio.nombre} a '
+            '${widget.arriendo.residenteNombre} y el horario queda libre. '
+            'Las fotos ya tomadas quedan guardadas como respaldo.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Volver')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Sí, cancelar registro')),
+        ],
+      ),
+    );
+    if (confirmar != true || !mounted) return;
+    final navegador = Navigator.of(context);
+    setState(() => _enviando = true);
+    final ok = await _anularRegistro();
+    if (!mounted) return;
+    if (ok) {
+      navegador.pop(false);
+    } else {
+      setState(() => _enviando = false);
+    }
+  }
+
+  /// Atrás en el primer paso de una entrega directa: anular automáticamente.
+  Future<void> _salirAnulando() async {
+    final navegador = Navigator.of(context);
+    setState(() => _enviando = true);
+    await _anularRegistro();
+    if (!mounted) return;
+    navegador.pop(false);
+  }
+
   // ---------------------------------------------------------------- enviar
   Future<void> _entregar() async {
     final error = _validarPaso();
@@ -326,13 +401,16 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
     };
 
     return PopScope(
-      canPop: _paso == 0 && !_enviando,
+      canPop: _paso == 0 && !_enviando && !widget.esDirecta,
       onPopInvokedWithResult: (salio, _) {
-        if (!salio && !_enviando && _paso > 0) {
+        if (salio || _enviando) return;
+        if (_paso > 0) {
           setState(() {
             _paso--;
             _problema = null;
           });
+        } else if (widget.esDirecta) {
+          _salirAnulando();
         }
       },
       child: Scaffold(
@@ -362,6 +440,26 @@ class _EstadoEntrega extends ConsumerState<PantallaEntregaArriendo> {
               _ => _pasoFirma(p),
             },
             if (_problema != null) AvisoArriendo(_problema!),
+            if (widget.esDirecta && !_enviando)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Center(
+                  child: TextButton.icon(
+                    onPressed: _cancelarRegistro,
+                    icon: const Icon(Icons.cancel_outlined),
+                    label: const Text('Cancelar registro'),
+                    style: TextButton.styleFrom(
+                        foregroundColor: p.noche
+                            ? const Color(0xFFFF8A80)
+                            : const Color(0xFFB3261E),
+                        textStyle: Theme.of(context)
+                            .textTheme
+                            .labelLarge
+                            ?.copyWith(
+                                fontSize: 15.5, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ),
           ],
         ),
         bottomNavigationBar: BarraAccion(
