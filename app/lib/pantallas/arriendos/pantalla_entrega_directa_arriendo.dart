@@ -25,6 +25,7 @@ import '../../modelos/arriendo.dart';
 import '../../nucleo/errores.dart';
 import '../../servicios/servicio_arriendos.dart';
 import 'arriendos_comunes.dart';
+import 'buscador_residente_arriendo.dart';
 
 /// Lo que devuelve el formulario a la lista.
 class ResultadoRegistroArriendo {
@@ -178,6 +179,20 @@ class _EstadoEntregaDirecta
     return null;
   }
 
+  /// Abre la lupa y, si el guardia elige a alguien, rellena residente y depto
+  /// (siguen siendo editables).
+  Future<void> _buscarResidente() async {
+    FocusScope.of(context).unfocus();
+    final r = await buscarResidenteArriendo(context);
+    if (r == null || !mounted) return;
+    setState(() {
+      _residente.text =
+          r.nombre.length > 80 ? r.nombre.substring(0, 80) : r.nombre;
+      _depto.text = r.depto.length > 20 ? r.depto.substring(0, 20) : r.depto;
+      _problema = null;
+    });
+  }
+
   Future<void> _guardar({required bool entregarAhora}) async {
     final problema = _validar() ??
         (entregarAhora && !_puedeEntregarAhora
@@ -279,7 +294,14 @@ class _EstadoEntregaDirecta
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.next,
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-            decoration: const InputDecoration(labelText: 'Nombre del residente'),
+            decoration: InputDecoration(
+              labelText: 'Nombre del residente',
+              suffixIcon: IconButton(
+                tooltip: 'Buscar residente',
+                icon: const Icon(Icons.search_rounded),
+                onPressed: _enviando ? null : _buscarResidente,
+              ),
+            ),
           ),
           const SizedBox(height: 6),
           TextField(
